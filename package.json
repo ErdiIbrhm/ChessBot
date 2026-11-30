@@ -1,0 +1,13 @@
+{
+  "name": "chessbot",
+  "version": "1.0.0",
+  "description": "Application web de jeu d'échecs contre une intelligence artificielle (Chess.js + Stockfish.js), fonctionnant hors ligne.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/server.js 8080",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "author": "Erdi Ibrahimi",
+  "license": "UNLICENSED"
+}

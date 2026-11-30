@@ -1,0 +1,22 @@
+# Dépendances (aucune n'est nécessaire au lancement : les bibliothèques sont dans vendor/)
+node_modules/
+
+# Journaux
+*.log
+npm-debug.log*
+
+# Fichiers système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs
+.vscode/
+.idea/
+
+# Fichiers de verrouillage temporaires de Word (~$document.docx)
+~$*
+
+# Secrets éventuels
+.env
+.env.*

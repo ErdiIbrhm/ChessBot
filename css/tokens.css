@@ -1,0 +1,45 @@
+/*
+ * Jetons de design (design tokens) relevés dans la maquette Figma
+ * « ChessBot – Maquette ». Toutes les couleurs, tailles et rayons de
+ * l'interface doivent passer par ces variables pour rester fidèles
+ * à la maquette et modifiables à un seul endroit.
+ */
+
+/* Police Inter embarquée localement (fonctionnement hors ligne). */
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+:root {
+    /* Couleurs de l'interface */
+    --color-bg: #1f1b18;              /* fond de page */
+    --color-surface: #2b2521;         /* en-tête, panneaux, cartes */
+    --color-surface-raised: #3a322c;  /* pastilles, ligne d'historique active */
+    --color-border: #4f453d;          /* bordure des boutons secondaires */
+    --color-accent: #c8963e;          /* or : logo, bouton principal, sélection */
+    --color-on-accent: #2a1d12;       /* texte sur fond or */
+    --color-text: #f4ede3;            /* texte principal */
+    --color-text-muted: #a89a8a;      /* texte secondaire, libellés */
+    --color-danger: #d0605c;          /* bouton Abandonner */
+
+    /* Échiquier */
+    --board-light: #ebd7b2;
+    --board-dark: #a97b50;
+    --board-last-move: rgba(232, 212, 77, 0.55);
+    --board-selected: rgba(242, 201, 76, 0.7);
+    --piece-black: #1b130d;
+
+    /* Typographie */
+    --font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+
+    /* Rayons */
+    --radius-sm: 8px;    /* lignes d'historique */
+    --radius-md: 10px;   /* échiquier, plateaux de captures */
+    --radius-lg: 12px;   /* boutons */
+    --radius-xl: 16px;   /* panneaux */
+    --radius-pill: 24px; /* barre de statut */
+}

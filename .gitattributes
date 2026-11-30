@@ -1,0 +1,8 @@
+# Les scripts Windows doivent garder des fins de ligne CRLF
+*.bat text eol=crlf
+# Fichiers binaires
+*.wasm binary
+*.woff2 binary
+*.docx binary
+*.pdf binary
+*.png binary
