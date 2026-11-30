@@ -3,8 +3,9 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 1 (initialisation).** Le menu principal s'affiche et les bibliothèques
-> sont vérifiées au démarrage. Le jeu (échiquier, règles, IA) sera développé dans les phases suivantes.
+> **État actuel : phase 2 (menu, configuration, navigation).** On peut parcourir tous les écrans :
+> menu, configuration (couleur et difficulté), partie (structure), confirmation d'abandon, fin de partie
+> et « Quitter ». L'échiquier, les règles et l'IA seront développés dans les phases suivantes.
 
 ## Technologies
 
@@ -47,7 +48,16 @@ npm start
 npm test
 ```
 
-Lance les tests avec le lanceur intégré à Node (`node:test`), sans dépendance.
+Tests unitaires avec le lanceur intégré à Node (`node:test`), sans dépendance.
+
+```bash
+npm run test:browser
+```
+
+Scénario de bout en bout dans Chrome (ou Edge) en mode headless : vrais clics et touches clavier sur
+tous les écrans, contrôle des erreurs JavaScript et des requêtes réseau. Ajouter un dossier en argument
+(`npm run test:browser -- captures`) pour enregistrer des captures d'écran. Si le navigateur n'est pas
+trouvé, définir la variable d'environnement `CHROME_PATH`.
 
 ## Structure du projet
 
@@ -55,24 +65,31 @@ Lance les tests avec le lanceur intégré à Node (`node:test`), sans dépendanc
 ChessBot/
 ├── index.html            Page unique (écrans de l'application)
 ├── lancer.bat            Lancement Windows en un double-clic
-├── package.json          Scripts npm (start, test) — aucune dépendance
+├── package.json          Scripts npm (start, test, test:browser) — aucune dépendance
 ├── css/
 │   ├── tokens.css        Couleurs, rayons, police relevés dans la maquette Figma
-│   └── main.css          Styles des composants et des écrans
+│   ├── main.css          Styles communs, menu, configuration, fin, quitter, dialogue
+│   └── game.css          Écran de jeu
 ├── js/
-│   ├── main.js           Point d'entrée
-│   ├── config.js         Constantes (version, chemin du moteur, temps max)
-│   └── diagnostics.js    Vérifications de démarrage (temporaire, phase 1)
+│   ├── main.js           Point d'entrée : relie les boutons à la navigation et à l'état
+│   ├── config.js         Constantes (version, moteur, temps max, couleurs, niveaux)
+│   ├── state.js          Paramètres de la partie (couleur, difficulté), en mémoire
+│   ├── diagnostics.js    Vérifications de démarrage (console, temporaire)
+│   ├── game/result.js    Résultat affiché en fin de partie
+│   └── ui/
+│       ├── screens.js    Navigation entre les écrans
+│       └── views.js      Lecture / affichage du contenu des écrans
 ├── vendor/               Bibliothèques tierces embarquées (hors ligne)
 │   ├── chess.js/
 │   └── stockfish/
 ├── fonts/                Police Inter locale
 ├── assets/pieces/cburnett/  12 pièces SVG + licence
 ├── tools/server.js       Serveur HTTP statique local
-├── tests/                Tests automatisés (node:test)
+├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md
+    ├── rapport-phase-1.md, rapport-phase-2.md
+    ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```
 

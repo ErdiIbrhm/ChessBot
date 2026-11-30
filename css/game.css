@@ -1,0 +1,209 @@
+/*
+ * Écran « Partie en cours » (maquette Figma 1:66).
+ * Phase 2 : structure et mise en page. L'échiquier, les pièces capturées,
+ * l'historique et le statut seront remplis dans les phases 3 à 5.
+ */
+
+.screen--game {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 0 24px;
+}
+
+/* ---------- En-tête ---------- */
+
+.game-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    min-height: 72px;
+    padding: 12px 40px;
+    background: var(--color-surface);
+}
+
+.game-header__brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.game-header__title {
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.pill {
+    padding: 6px 14px;
+    background: var(--color-surface-raised);
+    border-radius: var(--radius-dialog);
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.game-header__actions {
+    display: flex;
+    gap: 12px;
+}
+
+/* ---------- Zone de jeu : 3 colonnes (captures · échiquier · historique) ---------- */
+
+.game-layout {
+    display: grid;
+    grid-template-columns: 240px 560px 300px;
+    align-items: start;
+    gap: 32px;
+    padding: 0 24px;
+}
+
+.game-layout__side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.game-layout__center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+/* ---------- Panneaux ---------- */
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px;
+    background: var(--color-surface);
+    border-radius: var(--radius-xl);
+}
+
+.panel__title {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.panel__note {
+    color: var(--color-text-muted);
+    font-size: 13px;
+}
+
+.panel__legend {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.25;
+}
+
+/* Plateau beige qui recevra les pièces capturées (icônes 40 px). */
+.captured-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-height: 60px;
+    margin: 0;
+    padding: 10px;
+    list-style: none;
+    background: var(--board-light);
+    border-radius: var(--radius-md);
+}
+
+.panel--history {
+    gap: 10px;
+    min-height: 620px;
+    padding: 20px;
+}
+
+.history-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.history-list:empty {
+    display: none;
+}
+
+/* ---------- Échiquier (emplacement) et statut ---------- */
+
+.board-area {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 560px;
+    aspect-ratio: 1;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+/* Emplacement provisoire : damier estompé, remplacé par l'échiquier en phase 3. */
+.board-area::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        repeating-conic-gradient(var(--board-light) 0 25%, var(--board-dark) 0 50%)
+        0 0 / 25% 25%;
+    opacity: 0.35;
+}
+
+.board-area__placeholder {
+    position: relative;
+    padding: 8px 16px;
+    background: var(--color-bg);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-size: 15px;
+}
+
+.status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 22px;
+    background: var(--color-surface);
+    border-radius: var(--radius-pill);
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.status-bar__light {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-text-muted); /* couleur d'état ajoutée en phase 5 */
+}
+
+/* ---------- Écrans plus étroits que la maquette (1280 px) ---------- */
+
+@media (max-width: 1200px) {
+    .game-layout {
+        grid-template-columns: minmax(0, 560px);
+        justify-content: center;
+    }
+
+    .game-layout__center {
+        order: -1; /* l'échiquier d'abord */
+    }
+
+    .board-area {
+        width: 100%;
+    }
+
+    .panel--history {
+        min-height: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .game-header {
+        flex-wrap: wrap;
+        padding: 12px 16px;
+    }
+}

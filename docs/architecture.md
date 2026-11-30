@@ -38,29 +38,64 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (phase 1)
+### Existant (après la phase 2)
 
 | Fichier | Rôle |
 | --- | --- |
-| `index.html` | Page unique ; chaque écran est une `<section class="screen">` |
+| `index.html` | Page unique ; chaque écran est une `<section class="screen" data-screen="…">` |
 | `css/tokens.css` | Jetons de design issus de Figma (couleurs, rayons, police) |
-| `css/main.css` | Styles de base, boutons, écrans |
-| `js/main.js` | Point d'entrée |
-| `js/config.js` | Constantes partagées |
-| `js/diagnostics.js` | Vérifications de démarrage — **temporaire**, supprimé quand le jeu sera en place |
+| `css/main.css` | Base, boutons, cartes, menu, configuration, fin de partie, quitter, dialogue |
+| `css/game.css` | Écran de jeu : en-tête, grille 3 colonnes, panneaux, emplacement de l'échiquier |
+| `js/main.js` | Point d'entrée : relie les boutons à la navigation et à l'état (voir §2.1) |
+| `js/config.js` | Constantes partagées : version, moteur, temps max, couleurs, niveaux, paramètres par défaut |
+| `js/state.js` | Paramètres de la partie (couleur, difficulté) en mémoire, avec validation |
+| `js/game/result.js` | Construction du résultat de fin de partie (phase 2 : abandon uniquement) |
+| `js/ui/screens.js` | Navigation : affiche un écran, masque les autres, gère focus et titre d'onglet |
+| `js/ui/views.js` | Lecture du formulaire de configuration, remplissage de l'en-tête et de l'écran de fin |
+| `js/diagnostics.js` | Vérifications de démarrage (console) — **temporaire**, supprimé quand le jeu sera en place |
 | `tools/server.js` | Serveur statique local (nécessaire aux Workers et modules ES) |
 | `assets/pieces/cburnett/` | 12 pièces SVG et leur licence (voir §7.3) |
+| `tests/*.test.js` | Tests unitaires (`npm test`) |
+| `tests/browser/navigation.mjs` | Scénario de bout en bout dans Chrome headless (`npm run test:browser`) |
+
+`state.js`, `config.js` et `game/result.js` n'utilisent pas le DOM : ils sont testés directement avec Node.
+Les modules `ui/` sont les seuls à manipuler la page.
+
+### 2.1 Navigation entre les écrans (phase 2)
+
+```
+            Nouvelle partie                 Commencer (enregistre couleur + niveau)
+   Menu ─────────────────────► Configuration ──────────────────────────────► Partie
+    │  ▲                           │                                          │  ▲
+    │  └───────── Retour ──────────┘          Abandonner → dialogue           │  │ Annuler / Échap
+    │  ▲                                       de confirmation ───────────────┘  │
+    │  │                                             │ Abandonner (confirmé)    │
+    │  └──────────── Menu principal ───────── Fin de partie ── Recommencer ─────┘
+    │  ▲
+    └──┴── Quitter ⇄ « Au revoir » (Retour au menu)
+```
+
+- `screens.showScreen(nom)` : une seule section visible (attribut `hidden` sur les autres), sans
+  rechargement. Le focus va sur le titre de l'écran (`data-screen-focus`) pour le clavier et les lecteurs
+  d'écran ; le titre de l'onglet change.
+- **Configuration** : boutons radio natifs dans un `<form>` (sélection à la souris et aux flèches du
+  clavier, état annoncé par les lecteurs d'écran). Les cartes sont stylées via `:has(input:checked)`.
+  « Commencer » est le bouton d'envoi : il valide et enregistre les choix dans `state.js`.
+  « Retour » n'enregistre rien : la configuration rouvre sur les derniers choix *validés*.
+- **Abandon** : élément natif `<dialog>` ouvert avec `showModal()` (fond voilé, focus piégé, Échap = Annuler,
+  focus initial sur « Annuler », le choix sans risque). Le résultat d'abandon ne dépend d'aucune règle
+  (défaite, raison « Abandon du joueur », score selon la couleur) : il est donc déjà affiché réellement.
+- **Recommencer** relance l'écran Partie avec les mêmes paramètres ; la réinitialisation de l'échiquier et de
+  l'historique sera branchée au même endroit (`startGame()` de `main.js`) dans les phases suivantes.
 
 ### Prévu (phases suivantes) — à confirmer au fil du développement
 
 | Fichier | Responsabilité | Phase |
 | --- | --- | --- |
-| `js/ui/screens.js` | Navigation entre écrans (menu, configuration, partie, fin) et dialogue d'abandon | 2 |
 | `js/ui/board.js` | Rendu de l'échiquier (pièces SVG de `assets/pieces/`), sélection, coups possibles, captures possibles, dernier coup, choix de promotion | 3–4 |
 | `js/ui/panels.js` | Historique des coups (notation française longue, §7.1), pièces capturées, avantage matériel, barre de statut | 5 |
-| `js/game/gameController.js` | État de la partie et enchaînement des tours ; utilise Chess.js ; pause, abandon, redémarrage, résultat | 4–7 |
+| `js/game/gameController.js` | État de la partie et enchaînement des tours ; utilise Chess.js ; pause, redémarrage, fins de partie | 4–7 |
 | `js/ai/engine.js` | Client du Worker Stockfish : protocole UCI, niveaux, limite de 5 s, arrêt | 6 |
-| `css/game.css` | Styles de l'écran de jeu (si `main.css` devient trop long) | 3 |
 
 Choix de découpage : **un module par responsabilité réelle**, pas un fichier par fonctionnalité.
 Historique et captures sont regroupés dans `panels.js` car ils se mettent à jour au même moment
@@ -177,6 +212,8 @@ pour cette notation plus longue.
 Un script ne peut fermer que les fenêtres qu'il a lui-même ouvertes : `window.close()` est ignoré pour
 un onglet ouvert par l'utilisateur. Le bouton affichera donc un écran simple « Merci d'avoir joué —
 vous pouvez fermer cet onglet », avec un bouton de retour au menu. Aucune tentative de fermeture forcée.
+**Réalisé en phase 2** : écran `data-screen="quit"` (« Merci d'avoir joué ! »), qui rappelle aussi de fermer la
+fenêtre du serveur ouverte par `lancer.bat`.
 
 ### 7.3 Pièces SVG locales — jeu « cburnett »
 
@@ -208,3 +245,6 @@ Jetons relevés dans le fichier Figma (frames 1:2 et 1:66) et centralisés dans 
 fond `#1f1b18`, surfaces `#2b2521` / `#3a322c`, bordure `#4f453d`, accent or `#c8963e`,
 texte `#f4ede3` / `#a89a8a`, danger `#d0605c`, cases `#ebd7b2` / `#a97b50`,
 dernier coup `rgba(232,212,77,.55)`, pièce sélectionnée `rgba(242,201,76,.7)`. Police : Inter.
+Ajoutés en phase 2 (frames 1:14, 1:44, 1:493, 1:494) : contour des pastilles de couleur `#8a7a6a`,
+voile `rgba(0,0,0,.62)`, rayons 20 (dialogue), 24 (carte de configuration), 28 (carte de résultat).
+Les pastilles Blancs / Noirs, de simples cercles dans Figma, sont reproduites en CSS (pas de fichier image).

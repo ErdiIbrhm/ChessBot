@@ -25,6 +25,8 @@
     --color-text: #f4ede3;            /* texte principal */
     --color-text-muted: #a89a8a;      /* texte secondaire, libellés */
     --color-danger: #d0605c;          /* bouton Abandonner */
+    --color-swatch-border: #8a7a6a;   /* contour des pastilles Blancs / Noirs */
+    --color-overlay: rgba(0, 0, 0, 0.62); /* voile derrière une boîte de dialogue */
 
     /* Échiquier */
     --board-light: #ebd7b2;
@@ -40,6 +42,9 @@
     --radius-sm: 8px;    /* lignes d'historique */
     --radius-md: 10px;   /* échiquier, plateaux de captures */
     --radius-lg: 12px;   /* boutons */
-    --radius-xl: 16px;   /* panneaux */
-    --radius-pill: 24px; /* barre de statut */
+    --radius-xl: 16px;   /* panneaux, options de configuration */
+    --radius-dialog: 20px;  /* boîte de dialogue, pastille d'en-tête */
+    --radius-card: 24px;    /* carte de configuration */
+    --radius-card-lg: 28px; /* carte de résultat */
+    --radius-pill: 24px;    /* barre de statut */
 }

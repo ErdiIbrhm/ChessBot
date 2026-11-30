@@ -8,34 +8,174 @@
     <link rel="icon" href="data:,"><!-- pas de favicon pour l'instant : évite une requête 404 -->
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
     <!--
-        Application à page unique : chaque écran est une <section class="screen">.
-        Phase 1 : seul le menu principal (maquette « 1 · Menu principal ») existe.
-        Les écrans Configuration, Partie en cours et Fin de partie seront ajoutés
-        dans les phases suivantes.
+        Application à page unique : chaque écran est une <section class="screen" data-screen="…">.
+        js/ui/screens.js n'en affiche qu'un à la fois (attribut hidden sur les autres).
     -->
     <main id="app">
-        <section class="screen screen--menu" id="screen-menu" aria-labelledby="menu-title">
-            <span class="menu__logo" aria-hidden="true">♞</span>
-            <h1 class="menu__title" id="menu-title">ChessBot</h1>
+
+        <!-- ========== 1 · Menu principal (maquette Figma 1:2) ========== -->
+        <section class="screen screen--menu" data-screen="menu" aria-labelledby="menu-title">
+            <span class="logo-glyph logo-glyph--large" aria-hidden="true">♞</span>
+            <h1 class="menu__title" id="menu-title" tabindex="-1" data-screen-focus>ChessBot</h1>
             <p class="menu__subtitle">Jouez contre l’IA</p>
 
             <div class="menu__actions">
-                <!-- Boutons non encore reliés : la navigation arrive en phase 2. -->
                 <button type="button" class="btn btn--primary btn--wide" id="btn-new-game">Nouvelle partie</button>
                 <button type="button" class="btn btn--secondary btn--wide" id="btn-quit">Quitter</button>
             </div>
 
             <p class="menu__footer">Fonctionne hors ligne · version <span id="app-version">1.0</span></p>
-
-            <!-- Diagnostic temporaire de la phase 1 (sera retiré ensuite). -->
-            <ul class="init-status" id="init-status" aria-live="polite">
-                <li data-check="rules">Chess.js : vérification…</li>
-                <li data-check="engine">Stockfish (Web Worker) : vérification…</li>
-            </ul>
         </section>
+
+        <!-- ========== 2 · Configuration (maquette Figma 1:14) ========== -->
+        <section class="screen screen--config" data-screen="config" aria-labelledby="config-title" hidden>
+            <h1 class="config__title" id="config-title" tabindex="-1" data-screen-focus>Nouvelle partie</h1>
+
+            <!-- Boutons radio natifs : sélection au clavier (flèches) et état lu par les lecteurs d'écran. -->
+            <form class="card config__card" id="config-form">
+                <fieldset class="choice-group">
+                    <legend class="section-label">Choisissez votre couleur</legend>
+                    <div class="choice-row choice-row--2">
+                        <label class="choice choice--color">
+                            <input type="radio" name="playerColor" value="w" class="visually-hidden" checked>
+                            <span class="color-swatch color-swatch--white" aria-hidden="true"></span>
+                            <span class="choice__label">Blancs</span>
+                        </label>
+                        <label class="choice choice--color">
+                            <input type="radio" name="playerColor" value="b" class="visually-hidden">
+                            <span class="color-swatch color-swatch--black" aria-hidden="true"></span>
+                            <span class="choice__label">Noirs</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="choice-group">
+                    <legend class="section-label">Choisissez la difficulté</legend>
+                    <div class="choice-row choice-row--3">
+                        <label class="choice choice--level">
+                            <input type="radio" name="difficulty" value="easy" class="visually-hidden">
+                            <span class="choice__label">Facile</span>
+                            <span class="choice__hint">Réflexion légère</span>
+                        </label>
+                        <label class="choice choice--level">
+                            <input type="radio" name="difficulty" value="medium" class="visually-hidden" checked>
+                            <span class="choice__label">Moyen</span>
+                            <span class="choice__hint">Réflexion moyenne</span>
+                        </label>
+                        <label class="choice choice--level">
+                            <input type="radio" name="difficulty" value="hard" class="visually-hidden">
+                            <span class="choice__label">Difficile</span>
+                            <span class="choice__hint">Réflexion profonde</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div class="actions-row">
+                    <button type="button" class="btn btn--secondary" id="btn-config-back">Retour</button>
+                    <button type="submit" class="btn btn--primary" id="btn-config-start">Commencer</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ========== 3 · Partie en cours (maquette Figma 1:66) — structure, phase 2 ========== -->
+        <section class="screen screen--game" data-screen="game" aria-labelledby="game-title" hidden>
+            <header class="game-header">
+                <div class="game-header__brand">
+                    <span class="logo-glyph logo-glyph--small" aria-hidden="true">♞</span>
+                    <h1 class="game-header__title" id="game-title" tabindex="-1" data-screen-focus>ChessBot</h1>
+                    <p class="pill" id="game-info">Vous : Blancs · Niveau : Moyen</p>
+                </div>
+                <div class="game-header__actions">
+                    <!-- La pause sera fonctionnelle en phase 7. -->
+                    <button type="button" class="btn btn--secondary btn--small" id="btn-pause" disabled
+                            title="Disponible dans une prochaine version">Pause</button>
+                    <button type="button" class="btn btn--danger btn--small" id="btn-abandon">Abandonner</button>
+                </div>
+            </header>
+
+            <div class="game-layout">
+                <!-- Pièces capturées (remplies en phase 5) -->
+                <aside class="game-layout__side" aria-label="Pièces capturées">
+                    <section class="panel" aria-labelledby="captured-robot-title">
+                        <h2 class="panel__title" id="captured-robot-title">Capturées par le robot</h2>
+                        <ul class="captured-tray" id="captured-by-robot"></ul>
+                        <p class="panel__note" id="advantage-robot">Avantage matériel : égalité</p>
+                    </section>
+                    <section class="panel" aria-labelledby="captured-player-title">
+                        <h2 class="panel__title" id="captured-player-title">Capturées par le joueur</h2>
+                        <ul class="captured-tray" id="captured-by-player"></ul>
+                        <p class="panel__note" id="advantage-player">Avantage matériel : égalité</p>
+                    </section>
+                </aside>
+
+                <!-- Échiquier (construit en phase 3) et barre de statut (phase 5) -->
+                <div class="game-layout__center">
+                    <div class="board-area" id="board" aria-label="Échiquier">
+                        <p class="board-area__placeholder">L’échiquier sera affiché ici.</p>
+                    </div>
+                    <p class="status-bar" id="game-status" role="status">
+                        <span class="status-bar__light" aria-hidden="true"></span>
+                        <span class="status-bar__text">Partie prête</span>
+                    </p>
+                </div>
+
+                <!-- Historique des coups (rempli en phase 5, notation française longue) -->
+                <section class="panel panel--history" aria-labelledby="history-title">
+                    <h2 class="panel__title" id="history-title">Historique des coups</h2>
+                    <ol class="history-list" id="history-list"></ol>
+                    <p class="panel__note history-empty" id="history-empty">Aucun coup joué pour le moment.</p>
+                    <p class="panel__legend">Notation : C cavalier · F fou · T tour · D dame · R roi</p>
+                </section>
+            </div>
+
+            <!-- 5 · Confirmation d'abandon (maquette Figma 1:280) -->
+            <dialog class="dialog" id="dialog-abandon" aria-labelledby="dialog-abandon-title"
+                    aria-describedby="dialog-abandon-text">
+                <h2 class="dialog__title" id="dialog-abandon-title">Abandonner la partie ?</h2>
+                <p class="dialog__text" id="dialog-abandon-text">
+                    La partie sera terminée et comptée comme une défaite. Cette action est définitive.
+                </p>
+                <div class="actions-row actions-row--tight">
+                    <button type="button" class="btn btn--secondary" id="btn-abandon-cancel" autofocus>Annuler</button>
+                    <button type="button" class="btn btn--danger" id="btn-abandon-confirm">Abandonner</button>
+                </div>
+            </dialog>
+        </section>
+
+        <!-- ========== 4 · Fin de partie (maquette Figma 1:44) ========== -->
+        <section class="screen screen--end" data-screen="end" aria-labelledby="result-title" hidden>
+            <div class="card result-card" id="result-card" data-outcome="victory">
+                <p class="section-label section-label--wide">Partie terminée</p>
+                <span class="result-card__icon" id="result-icon" aria-hidden="true">♛</span>
+                <h1 class="result-card__title" id="result-title" tabindex="-1" data-screen-focus>VICTOIRE</h1>
+                <dl class="result-details">
+                    <div class="result-details__row"><dt>Raison</dt><dd id="result-reason">—</dd></div>
+                    <div class="result-details__row"><dt>Résultat</dt><dd id="result-score">—</dd></div>
+                    <div class="result-details__row"><dt>Niveau</dt><dd id="result-level">—</dd></div>
+                </dl>
+                <div class="actions-row">
+                    <button type="button" class="btn btn--primary" id="btn-restart">Recommencer</button>
+                    <button type="button" class="btn btn--secondary" id="btn-end-menu">Menu principal</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== Quitter (décision phase 1 : pas de fermeture forcée) ========== -->
+        <section class="screen screen--quit" data-screen="quit" aria-labelledby="quit-title" hidden>
+            <span class="logo-glyph logo-glyph--large" aria-hidden="true">♞</span>
+            <h1 class="quit__title" id="quit-title" tabindex="-1" data-screen-focus>Merci d’avoir joué !</h1>
+            <p class="menu__subtitle">Vous pouvez maintenant fermer cet onglet.</p>
+            <p class="quit__hint">
+                Pour arrêter complètement ChessBot, fermez aussi la fenêtre du serveur ouverte par
+                <code>lancer.bat</code>.
+            </p>
+            <button type="button" class="btn btn--secondary btn--wide" id="btn-quit-back">Retour au menu</button>
+        </section>
+
     </main>
 
     <script type="module" src="js/main.js"></script>
