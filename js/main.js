@@ -11,10 +11,13 @@ import { getSettings, setSettings } from './state.js';
 import { createAbandonResult } from './game/result.js';
 import { showScreen } from './ui/screens.js';
 import { fillConfigForm, readConfigForm, renderGameHeader, renderResult } from './ui/views.js';
+import { renderBoard, renderPieces } from './ui/board.js';
+import { getInitialPieces } from './game/position.js';
 import { checkRules, checkEngine } from './diagnostics.js';
 
 const configForm = document.getElementById('config-form');
 const abandonDialog = document.getElementById('dialog-abandon');
+const boardElement = document.getElementById('board');
 
 /** Associe une action au clic sur l'élément d'identifiant donné. */
 function onClick(id, action) {
@@ -28,11 +31,15 @@ function openConfig() {
 }
 
 /**
- * Démarre l'écran Partie avec les paramètres enregistrés.
- * L'échiquier et le robot seront branchés ici à partir des phases 3 et 6.
+ * Démarre l'écran Partie avec les paramètres enregistrés : échiquier orienté
+ * selon la couleur du joueur, pièces en position initiale.
+ * Les coups (phase 4) et le robot (phase 6) seront branchés ici.
  */
 function startGame() {
-    renderGameHeader(getSettings());
+    const settings = getSettings();
+    renderGameHeader(settings);
+    renderBoard(boardElement, settings.playerColor);
+    renderPieces(boardElement, getInitialPieces());
     showScreen('game');
 }
 

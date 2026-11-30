@@ -3,9 +3,10 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 2 (menu, configuration, navigation).** On peut parcourir tous les écrans :
-> menu, configuration (couleur et difficulté), partie (structure), confirmation d'abandon, fin de partie
-> et « Quitter ». L'échiquier, les règles et l'IA seront développés dans les phases suivantes.
+> **État actuel : phase 3 (échiquier).** On peut parcourir tous les écrans (menu, configuration, partie,
+> confirmation d'abandon, fin de partie, « Quitter ») ; l'écran Partie affiche l'échiquier 8 × 8 avec les
+> 32 pièces en position initiale, orienté selon la couleur choisie. Les déplacements, les règles et l'IA
+> seront développés dans les phases suivantes.
 
 ## Technologies
 
@@ -69,16 +70,21 @@ ChessBot/
 ├── css/
 │   ├── tokens.css        Couleurs, rayons, police relevés dans la maquette Figma
 │   ├── main.css          Styles communs, menu, configuration, fin, quitter, dialogue
-│   └── game.css          Écran de jeu
+│   ├── game.css          Écran de jeu (mise en page, panneaux)
+│   └── board.css         Échiquier, coordonnées, pièces, états visuels
 ├── js/
 │   ├── main.js           Point d'entrée : relie les boutons à la navigation et à l'état
 │   ├── config.js         Constantes (version, moteur, temps max, couleurs, niveaux)
 │   ├── state.js          Paramètres de la partie (couleur, difficulté), en mémoire
 │   ├── diagnostics.js    Vérifications de démarrage (console, temporaire)
-│   ├── game/result.js    Résultat affiché en fin de partie
+│   ├── game/
+│   │   ├── squares.js    Cases a1–h8, couleurs, ordre d'affichage selon l'orientation
+│   │   ├── position.js   Liste des pièces d'une position (Chess.js)
+│   │   └── result.js     Résultat affiché en fin de partie
 │   └── ui/
 │       ├── screens.js    Navigation entre les écrans
-│       └── views.js      Lecture / affichage du contenu des écrans
+│       ├── views.js      Lecture / affichage du contenu des écrans
+│       └── board.js      Rendu de l'échiquier (cases, coordonnées, pièces SVG)
 ├── vendor/               Bibliothèques tierces embarquées (hors ligne)
 │   ├── chess.js/
 │   └── stockfish/
@@ -88,7 +94,7 @@ ChessBot/
 ├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md, rapport-phase-2.md
+    ├── rapport-phase-1.md … rapport-phase-3.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```

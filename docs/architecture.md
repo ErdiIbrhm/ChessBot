@@ -38,18 +38,22 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 2)
+### Existant (après la phase 3)
 
 | Fichier | Rôle |
 | --- | --- |
 | `index.html` | Page unique ; chaque écran est une `<section class="screen" data-screen="…">` |
 | `css/tokens.css` | Jetons de design issus de Figma (couleurs, rayons, police) |
 | `css/main.css` | Base, boutons, cartes, menu, configuration, fin de partie, quitter, dialogue |
-| `css/game.css` | Écran de jeu : en-tête, grille 3 colonnes, panneaux, emplacement de l'échiquier |
+| `css/game.css` | Écran de jeu : en-tête, grille 3 colonnes, panneaux, barre de statut |
+| `css/board.css` | Échiquier : cases, coordonnées, pièces, états visuels (sélection, dernier coup, coup/capture possible) |
 | `js/main.js` | Point d'entrée : relie les boutons à la navigation et à l'état (voir §2.1) |
 | `js/config.js` | Constantes partagées : version, moteur, temps max, couleurs, niveaux, paramètres par défaut |
 | `js/state.js` | Paramètres de la partie (couleur, difficulté) en mémoire, avec validation |
 | `js/game/result.js` | Construction du résultat de fin de partie (phase 2 : abandon uniquement) |
+| `js/game/squares.js` | Géométrie : noms de cases a1–h8, couleur des cases, ordre d'affichage et coordonnées selon l'orientation |
+| `js/game/position.js` | Liste des pièces d'une position à partir de Chess.js ; noms français des pièces |
+| `js/ui/board.js` | Rendu de l'échiquier : 64 cases, coordonnées, pièces SVG, application des états visuels |
 | `js/ui/screens.js` | Navigation : affiche un écran, masque les autres, gère focus et titre d'onglet |
 | `js/ui/views.js` | Lecture du formulaire de configuration, remplissage de l'en-tête et de l'écran de fin |
 | `js/diagnostics.js` | Vérifications de démarrage (console) — **temporaire**, supprimé quand le jeu sera en place |
@@ -58,7 +62,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `tests/*.test.js` | Tests unitaires (`npm test`) |
 | `tests/browser/navigation.mjs` | Scénario de bout en bout dans Chrome headless (`npm run test:browser`) |
 
-`state.js`, `config.js` et `game/result.js` n'utilisent pas le DOM : ils sont testés directement avec Node.
+`state.js`, `config.js` et les modules de `game/` n'utilisent pas le DOM : ils sont testés directement avec Node.
 Les modules `ui/` sont les seuls à manipuler la page.
 
 ### 2.1 Navigation entre les écrans (phase 2)
@@ -88,11 +92,40 @@ Les modules `ui/` sont les seuls à manipuler la page.
 - **Recommencer** relance l'écran Partie avec les mêmes paramètres ; la réinitialisation de l'échiquier et de
   l'historique sera branchée au même endroit (`startGame()` de `main.js`) dans les phases suivantes.
 
+### 2.2 Échiquier (phase 3)
+
+```
+ game/squares.js            game/position.js              ui/board.js
+ ───────────────            ────────────────              ───────────
+ getDisplayRows(couleur) ─┐  getPieces(chess) ─┐
+ isLightSquare(case)      │  (Chess.js .board())│
+                          ▼                     ▼
+                  renderBoard(conteneur, couleur)  →  64 <div class="square" data-square="e4">
+                  renderPieces(conteneur, pièces)  →  <img class="piece" src="assets/pieces/cburnett/wK.svg">
+                  setSquareState(conteneur, état, cases)  →  classes square--selected / --last-move / --move / --capture
+```
+
+- **Noms réels, ordre d'affichage variable.** Chaque case garde son nom Chess.js (`data-square`). Pour le joueur
+  Noirs, `getDisplayRows('b')` renvoie simplement l'ordre inverse (rotation de 180°) : h1 en haut à gauche, a8 en
+  bas à droite. On ne retourne pas l'échiquier avec une transformation CSS, ce qui inverserait aussi les pièces,
+  le texte des coordonnées et compliquerait les clics.
+- **Coordonnées** dans les cases, comme sur un échiquier de tournoi : lettres sur la rangée du bas, chiffres sur la
+  colonne de gauche, dans la couleur de la case opposée (discrètes). Minuscules, comme dans la notation (`Cg1-f3`).
+- **Pièces** : `<img>` des SVG cburnett, chemin construit à partir des codes Chess.js (`w` + `K` → `wK.svg`),
+  88 % de la case. Le nom complet est donné par l'`aria-label` de la case (« e1, roi blanc »).
+- **Taille** : 560 px (maquette) ou moins si la fenêtre est trop basse (`min(560px, 100vh − 190px)`), toujours carré.
+  Les tailles internes (pièces, points, anneaux, coordonnées) sont en pourcentages ou en unités relatives à la case
+  (`cqw`), donc proportionnelles.
+- **États visuels** préparés, sans logique : valeurs Figma — sélection jaune 70 %, dernier coup jaune 55 %,
+  coup possible point vert `#2F6B46` 55 % (22/70), capture possible anneau `#C0392B` (62/70, trait 6/70).
+- **Accessibilité** : `role="grid"` / `row` / `gridcell` et `aria-label` par case. La navigation au clavier
+  sur les cases sera ajoutée avec la sélection (phase 4).
+
 ### Prévu (phases suivantes) — à confirmer au fil du développement
 
 | Fichier | Responsabilité | Phase |
 | --- | --- | --- |
-| `js/ui/board.js` | Rendu de l'échiquier (pièces SVG de `assets/pieces/`), sélection, coups possibles, captures possibles, dernier coup, choix de promotion | 3–4 |
+| `js/ui/board.js` (suite) | Clics et clavier sur les cases, choix de promotion | 4 |
 | `js/ui/panels.js` | Historique des coups (notation française longue, §7.1), pièces capturées, avantage matériel, barre de statut | 5 |
 | `js/game/gameController.js` | État de la partie et enchaînement des tours ; utilise Chess.js ; pause, redémarrage, fins de partie | 4–7 |
 | `js/ai/engine.js` | Client du Worker Stockfish : protocole UCI, niveaux, limite de 5 s, arrêt | 6 |
@@ -248,3 +281,5 @@ dernier coup `rgba(232,212,77,.55)`, pièce sélectionnée `rgba(242,201,76,.7)`
 Ajoutés en phase 2 (frames 1:14, 1:44, 1:493, 1:494) : contour des pastilles de couleur `#8a7a6a`,
 voile `rgba(0,0,0,.62)`, rayons 20 (dialogue), 24 (carte de configuration), 28 (carte de résultat).
 Les pastilles Blancs / Noirs, de simples cercles dans Figma, sont reproduites en CSS (pas de fichier image).
+Ajoutés en phase 3 (frame 1:99) : point « coup possible » `rgba(47,107,70,.55)`, anneau « capture possible »
+`#c0392b` (jetons `--board-move-dot`, `--board-capture-ring`).

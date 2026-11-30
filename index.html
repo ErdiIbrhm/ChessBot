@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/game.css">
+    <link rel="stylesheet" href="css/board.css">
 </head>
 <body>
     <!--
@@ -112,11 +113,9 @@
                     </section>
                 </aside>
 
-                <!-- Échiquier (construit en phase 3) et barre de statut (phase 5) -->
+                <!-- Échiquier : 64 cases générées par js/ui/board.js ; barre de statut (phase 5) -->
                 <div class="game-layout__center">
-                    <div class="board-area" id="board" aria-label="Échiquier">
-                        <p class="board-area__placeholder">L’échiquier sera affiché ici.</p>
-                    </div>
+                    <div class="board" id="board" role="grid" aria-label="Échiquier"></div>
                     <p class="status-bar" id="game-status" role="status">
                         <span class="status-bar__light" aria-hidden="true"></span>
                         <span class="status-bar__text">Partie prête</span>

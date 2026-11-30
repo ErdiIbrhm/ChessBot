@@ -125,6 +125,41 @@ async function run({ send, events }) {
         'input[name="${name}"][value="${value}"]').closest('.choice')).borderTopColor`);
     const choice = (name, value) => `input[name="${name}"][value="${value}"] ~ .choice__label`;
 
+    /** État complet de l'échiquier affiché, lu dans la page. */
+    const boardReport = () => evaluate(`(() => {
+        const board = document.getElementById('board');
+        const squares = [...board.querySelectorAll('.square')];
+        const rows = [...board.querySelectorAll('.board__row')].map(r => [...r.children].map(c => c.dataset.square));
+        const pieces = [...board.querySelectorAll('.piece')];
+        return {
+            orientation: board.dataset.orientation,
+            squareCount: squares.length,
+            uniqueSquares: new Set(squares.map(s => s.dataset.square)).size,
+            rows,
+            pieceCount: pieces.length,
+            white: pieces.filter(p => p.dataset.piece[0] === 'w').length,
+            black: pieces.filter(p => p.dataset.piece[0] === 'b').length,
+            placement: Object.fromEntries(pieces.map(p => [p.closest('.square').dataset.square, p.dataset.piece])),
+            allLoaded: pieces.every(p => p.complete && p.naturalWidth > 0),
+            localSources: pieces.every(p => new URL(p.src).pathname.startsWith('/assets/pieces/cburnett/')),
+            files: [...board.querySelectorAll('.coord--file')].map(c => c.textContent).join(''),
+            ranks: [...board.querySelectorAll('.coord--rank')].map(c => c.textContent).join(''),
+            lightColor: getComputedStyle(board.querySelector('[data-square="h1"]')).backgroundColor,
+            darkColor: getComputedStyle(board.querySelector('[data-square="a1"]')).backgroundColor,
+            e1Label: board.querySelector('[data-square="e1"]').getAttribute('aria-label'),
+            boardRect: (() => { const r = board.getBoundingClientRect(); return { w: r.width, h: r.height }; })(),
+            squareSize: squares[0].getBoundingClientRect().width,
+        };
+    })()`);
+    const waitForPieces = () => waitFor(async () => (await boardReport()).allLoaded, 5000).catch(() => false);
+    const START = Object.fromEntries([
+        ...'abcdefgh'.split('').map(f => [`${f}2`, 'wp']), ...'abcdefgh'.split('').map(f => [`${f}7`, 'bp']),
+        ['a1', 'wr'], ['b1', 'wn'], ['c1', 'wb'], ['d1', 'wq'], ['e1', 'wk'], ['f1', 'wb'], ['g1', 'wn'], ['h1', 'wr'],
+        ['a8', 'br'], ['b8', 'bn'], ['c8', 'bb'], ['d8', 'bq'], ['e8', 'bk'], ['f8', 'bb'], ['g8', 'bn'], ['h8', 'br'],
+    ]);
+    const samePlacement = (placement) => Object.keys(START).length === Object.keys(placement).length
+        && Object.entries(START).every(([sq, pc]) => placement[sq] === pc);
+
     await send('Runtime.enable');
     await send('Network.enable');
     await setViewport(1280, 800);
@@ -204,7 +239,21 @@ async function run({ send, events }) {
         history: document.querySelector('.panel--history').offsetWidth })`);
     check('dimensions de la maquette à 1280 px (240 / 560 / 300)',
         layout.side === 240 && layout.board === 560 && layout.history === 300, JSON.stringify(layout));
+    await waitForPieces();
     await screenshot('3-partie');
+
+    console.log('\nÉchiquier — joueur avec les Noirs');
+    let board = await boardReport();
+    check('64 cases distinctes', board.squareCount === 64 && board.uniqueSquares === 64);
+    check('32 pièces : 16 blanches, 16 noires', board.pieceCount === 32 && board.white === 16 && board.black === 16);
+    check('position initiale exacte (chaque pièce sur sa case)', samePlacement(board.placement));
+    check('les 32 SVG sont chargés depuis assets/pieces/cburnett/', board.allLoaded && board.localSources);
+    check('orientation Noirs : h1 en haut à gauche, a8 en bas à droite',
+        board.orientation === 'b' && board.rows[0][0] === 'h1' && board.rows[7][7] === 'a8');
+    check('orientation Noirs : pièces noires en bas', board.rows[7].every(sq => board.placement[sq]?.[0] === 'b')
+        && board.rows[0].every(sq => board.placement[sq]?.[0] === 'w'));
+    check('coordonnées Noirs : h → a en bas, 1 → 8 à gauche', board.files === 'hgfedcba' && board.ranks === '12345678',
+        `${board.files} / ${board.ranks}`);
 
     console.log('\nAbandon');
     await click('#btn-abandon');
@@ -239,13 +288,70 @@ async function run({ send, events }) {
     check('la configuration se souvient des derniers choix validés (Noirs + Difficile)',
         (await formValue('playerColor')) === 'b' && (await formValue('difficulty')) === 'hard');
 
+    console.log('\nÉchiquier — joueur avec les Blancs');
+    await click(choice('playerColor', 'w'));
+    await click('#btn-config-start');
+    await waitForPieces();
+    board = await boardReport();
+    check('orientation Blancs : a8 en haut à gauche, h1 en bas à droite',
+        board.orientation === 'w' && board.rows[0][0] === 'a8' && board.rows[7][7] === 'h1');
+    check('orientation Blancs : pièces blanches en bas', board.rows[7].every(sq => board.placement[sq]?.[0] === 'w')
+        && board.rows[6].every(sq => board.placement[sq] === 'wp'));
+    check('coordonnées Blancs : a → h en bas, 8 → 1 à gauche', board.files === 'abcdefgh' && board.ranks === '87654321',
+        `${board.files} / ${board.ranks}`);
+    check('retourner l\'échiquier ne change pas la position réelle', samePlacement(board.placement));
+    check('couleurs des cases de la maquette (#ebd7b2 / #a97b50)',
+        board.lightColor === 'rgb(235, 215, 178)' && board.darkColor === 'rgb(169, 123, 80)',
+        `${board.lightColor} / ${board.darkColor}`);
+    check('échiquier 560 × 560, cases de 70 px à 1280 × 800',
+        board.boardRect.w === 560 && board.boardRect.h === 560 && board.squareSize === 70, JSON.stringify(board.boardRect));
+    check('case lisible par les lecteurs d\'écran (« e1, roi blanc »)', board.e1Label === 'e1, roi blanc');
+    await screenshot('3c-echiquier-blancs');
+
+    console.log('\nÉtats visuels préparés (aperçu, sans logique de jeu)');
+    await evaluate(`(() => {
+        const sq = (s) => document.querySelector('[data-square="' + s + '"]');
+        sq('e2').classList.add('square--selected');
+        ['e7', 'e5'].forEach(s => sq(s).classList.add('square--last-move'));
+        ['e3', 'e4'].forEach(s => sq(s).classList.add('square--move'));
+        sq('d7').classList.add('square--capture');
+    })()`);
+    const states = await evaluate(`(() => {
+        const st = (s, pseudo) => getComputedStyle(document.querySelector('[data-square="' + s + '"]'), pseudo);
+        return {
+            selected: st('e2').backgroundImage, lastMove: st('e7').backgroundImage,
+            dot: st('e3', '::after').backgroundColor, dotWidth: st('e3', '::after').width,
+            ring: st('d7', '::after').borderTopColor, ringWidth: st('d7', '::after').borderTopWidth,
+        };
+    })()`);
+    check('case sélectionnée : jaune 70 %', states.selected.includes('rgba(242, 201, 76, 0.7)'), states.selected);
+    check('dernier coup : jaune 55 %', states.lastMove.includes('rgba(232, 212, 77, 0.55)'), states.lastMove);
+    check('coup possible : point vert 55 % d\'environ 22 px', states.dot === 'rgba(47, 107, 70, 0.55)'
+        && Math.abs(parseFloat(states.dotWidth) - 22) < 1, `${states.dot} ${states.dotWidth}`);
+    check('capture possible : anneau rouge d\'environ 6 px', states.ring === 'rgb(192, 57, 43)'
+        && Math.abs(parseFloat(states.ringWidth) - 6) < 0.5, `${states.ring} ${states.ringWidth}`);
+    await screenshot('3d-etats-visuels');
+    await click('#btn-abandon');
+    await click('#btn-abandon-confirm');
+    await click('#btn-end-menu');
+    await click('#btn-new-game');
+
     console.log('\nAffichage réduit (1024 × 768)');
     await setViewport(1024, 768);
     const noHorizontalScroll = () => evaluate('document.documentElement.scrollWidth <= window.innerWidth');
     check('configuration : pas de défilement horizontal', await noHorizontalScroll());
     await click('#btn-config-start');
     check('partie : pas de défilement horizontal', await noHorizontalScroll());
+    board = await boardReport();
+    check('1024 × 768 : échiquier réduit à la hauteur de la fenêtre et toujours carré',
+        board.boardRect.w === board.boardRect.h && board.boardRect.w <= 768 - 190 + 1, JSON.stringify(board.boardRect));
     await screenshot('3b-partie-1024');
+    await setViewport(1366, 650);
+    board = await boardReport();
+    check('portable 1366 × 768 (≈ 650 px visibles) : échiquier entièrement visible',
+        await evaluate("document.getElementById('board').getBoundingClientRect().bottom <= window.innerHeight"),
+        JSON.stringify(board.boardRect));
+    await screenshot('3e-partie-1366x650');
     await setViewport(1280, 800);
 
     console.log('\nQualité');

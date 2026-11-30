@@ -33,6 +33,8 @@
     --board-dark: #a97b50;
     --board-last-move: rgba(232, 212, 77, 0.55);
     --board-selected: rgba(242, 201, 76, 0.7);
+    --board-move-dot: rgba(47, 107, 70, 0.55);  /* point « coup possible » */
+    --board-capture-ring: #c0392b;              /* anneau « capture possible » */
     --piece-black: #1b130d;
 
     /* Typographie */
