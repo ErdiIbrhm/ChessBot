@@ -27,6 +27,7 @@
     --color-danger: #d0605c;          /* bouton Abandonner */
     --color-swatch-border: #8a7a6a;   /* contour des pastilles Blancs / Noirs */
     --color-overlay: rgba(0, 0, 0, 0.62); /* voile derrière une boîte de dialogue */
+    --color-status-player: #4f9d6b;   /* voyant « À votre tour » */
 
     /* Échiquier */
     --board-light: #ebd7b2;

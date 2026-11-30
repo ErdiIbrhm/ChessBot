@@ -157,13 +157,40 @@ async function run({ send, events }) {
         ['a1', 'wr'], ['b1', 'wn'], ['c1', 'wb'], ['d1', 'wq'], ['e1', 'wk'], ['f1', 'wb'], ['g1', 'wn'], ['h1', 'wr'],
         ['a8', 'br'], ['b8', 'bn'], ['c8', 'bb'], ['d8', 'bq'], ['e8', 'bk'], ['f8', 'bb'], ['g8', 'bn'], ['h8', 'br'],
     ]);
+    /* --- Aides phase 4 : lecture de l'échiquier et accès de test --- */
+    const squaresWith = (cls) => evaluate(`[...document.querySelectorAll('#board .${cls}')].map(e => e.dataset.square).sort().join(',')`);
+    const pieceOn = (square) => evaluate(`document.querySelector('#board [data-square="${square}"] .piece')?.dataset.piece ?? null`);
+    const statusText = () => evaluate("document.querySelector('#game-status .status-bar__text').textContent");
+    const clickSquare = (square) => click(`#board [data-square="${square}"]`);
+    const startFromFen = async (fen) => { await evaluate(`window.chessbotTest.startFromFen(${JSON.stringify(fen)})`); await waitForPieces(); };
+    const opponentMove = (from, to) => evaluate(`window.chessbotTest.playOpponentMove({ from: '${from}', to: '${to}' })`);
+    /** Pièces décrites par une FEN (partie « placement »), pour comparer avec l'affichage. */
+    function fenPlacement(fen) {
+        const placement = {};
+        fen.split(' ')[0].split('/').forEach((row, r) => {
+            let file = 0;
+            for (const ch of row) {
+                if (/\d/.test(ch)) { file += Number(ch); continue; }
+                const color = ch === ch.toUpperCase() ? 'w' : 'b';
+                placement[`${'abcdefgh'[file]}${8 - r}`] = `${color}${ch.toLowerCase()}`;
+                file += 1;
+            }
+        });
+        return placement;
+    }
+    const displayMatchesChessJs = async () => {
+        const shown = (await boardReport()).placement;
+        const real = fenPlacement(await evaluate('window.chessbotTest.fen()'));
+        return JSON.stringify(Object.entries(shown).sort()) === JSON.stringify(Object.entries(real).sort());
+    };
+
     const samePlacement = (placement) => Object.keys(START).length === Object.keys(placement).length
         && Object.entries(START).every(([sq, pc]) => placement[sq] === pc);
 
     await send('Runtime.enable');
     await send('Network.enable');
     await setViewport(1280, 800);
-    await send('Page.navigate', { url: BASE_URL });
+    await send('Page.navigate', { url: `${BASE_URL}?test` }); // ?test active window.chessbotTest
     await waitFor(async () => (await visibleScreens()) === 'menu');
     await waitFor(() => events.console.some((c) => c.text.includes('Stockfish')), 15000).catch(() => {});
 
@@ -331,6 +358,168 @@ async function run({ send, events }) {
     check('capture possible : anneau rouge d\'environ 6 px', states.ring === 'rgb(192, 57, 43)'
         && Math.abs(parseFloat(states.ringWidth) - 6) < 0.5, `${states.ring} ${states.ringWidth}`);
     await screenshot('3d-etats-visuels');
+    await click('#btn-abandon');
+    await click('#btn-abandon-confirm');
+    await click('#btn-end-menu');
+    await click('#btn-new-game');
+
+    console.log('\nJeu — sélection et coups (joueur Blancs)');
+    await click('#btn-config-start');
+    await waitForPieces();
+    check('statut « À votre tour » au début (Blancs)', (await statusText()) === 'À votre tour');
+    await clickSquare('e2');
+    check('clic sur e2 : case sélectionnée', (await squaresWith('square--selected')) === 'e2');
+    check('coups légaux affichés : e3, e4 (points)', (await squaresWith('square--move')) === 'e3,e4'
+        && (await squaresWith('square--capture')) === '');
+    await screenshot('4a-selection');
+    await clickSquare('g1');
+    check('clic sur une autre pièce : la sélection change (g1 → f3, h3)', (await squaresWith('square--selected')) === 'g1'
+        && (await squaresWith('square--move')) === 'f3,h3');
+    await clickSquare('g1');
+    check('clic sur la même case : désélection', (await squaresWith('square--selected')) === ''
+        && (await squaresWith('square--move')) === '');
+    await clickSquare('e7');
+    check('clic sur une pièce adverse : rien n\'est sélectionné', (await squaresWith('square--selected')) === '');
+    await clickSquare('e2');
+    await clickSquare('e5');
+    check('coup illégal e2 → e5 refusé (rien ne bouge, sélection effacée)', (await pieceOn('e2')) === 'wp'
+        && (await pieceOn('e5')) === null && (await squaresWith('square--selected')) === '');
+    await clickSquare('e2');
+    await clickSquare('e4');
+    check('coup e2 → e4 joué : pièce déplacée', (await pieceOn('e4')) === 'wp' && (await pieceOn('e2')) === null);
+    check('dernier coup mis en évidence (e2, e4)', (await squaresWith('square--last-move')) === 'e2,e4');
+    check('changement de joueur : « Tour du robot »', (await statusText()) === 'Tour du robot');
+    await clickSquare('d2');
+    check('tour du robot : le joueur ne peut rien sélectionner', (await squaresWith('square--selected')) === '');
+    await opponentMove('d7', 'd5');
+    check('après le coup adverse : « À votre tour », dernier coup d7-d5', (await statusText()) === 'À votre tour'
+        && (await squaresWith('square--last-move')) === 'd5,d7');
+    await clickSquare('e4');
+    check('capture possible affichée (anneau sur d5), avance sur e5', (await squaresWith('square--capture')) === 'd5'
+        && (await squaresWith('square--move')) === 'e5');
+    await screenshot('4b-capture-possible');
+    await clickSquare('d5');
+    board = await boardReport();
+    check('capture e4 × d5 : 31 pièces, pion blanc en d5', board.pieceCount === 31 && board.placement.d5 === 'wp');
+    check('affichage identique à l\'état Chess.js', await displayMatchesChessJs());
+
+    console.log('\nJeu — clavier');
+    await startFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    check('une seule case atteignable par Tab (e1)',
+        (await evaluate("[...document.querySelectorAll('#board .square[tabindex=\"0\"]')].map(e => e.dataset.square).join()")) === 'e1');
+    await evaluate("document.querySelector('#board [data-square=\"e1\"]').focus()");
+    await press('ArrowUp', 'ArrowUp', 38);
+    check('flèche haut : focus sur e2', (await evaluate('document.activeElement.dataset.square')) === 'e2');
+    await press('Enter', 'Enter', 13);
+    check('Entrée : e2 sélectionnée', (await squaresWith('square--selected')) === 'e2');
+    await press('ArrowUp', 'ArrowUp', 38);
+    await press('ArrowUp', 'ArrowUp', 38);
+    await press(' ', 'Space', 32);
+    check('Espace sur e4 : coup joué au clavier', (await pieceOn('e4')) === 'wp');
+
+    console.log('\nRègles particulières (positions de test)');
+    await startFromFen('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1');
+    await clickSquare('e1');
+    check('roque : g1 et c1 proposés au roi', (await squaresWith('square--move')) === 'c1,d1,f1,g1');
+    await clickSquare('g1');
+    check('petit roque : roi g1, tour f1', (await pieceOn('g1')) === 'wk' && (await pieceOn('f1')) === 'wr' && (await pieceOn('h1')) === null);
+    await startFromFen('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1');
+    await clickSquare('e1');
+    await clickSquare('c1');
+    check('grand roque : roi c1, tour d1', (await pieceOn('c1')) === 'wk' && (await pieceOn('d1')) === 'wr' && (await pieceOn('a1')) === null);
+
+    await startFromFen('4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1');
+    await opponentMove('d7', 'd5');
+    await clickSquare('e5');
+    check('prise en passant proposée (anneau de capture sur d6)', (await squaresWith('square--capture')) === 'd6');
+    await clickSquare('d6');
+    check('prise en passant : pion blanc d6, pion noir d5 retiré', (await pieceOn('d6')) === 'wp' && (await pieceOn('d5')) === null);
+    check('affichage identique à l\'état Chess.js (prise en passant)', await displayMatchesChessJs());
+
+    await startFromFen('4k3/8/8/8/8/5B2/3P1P2/r3K3 w - - 0 1');
+    check('échec : roi e1 signalé, statut « Échec ! À votre tour »', (await squaresWith('square--check')) === 'e1'
+        && (await statusText()) === 'Échec ! À votre tour');
+    await clickSquare('d2');
+    check('en échec : le pion d2 n\'a aucun coup (ne pare pas)', (await squaresWith('square--move')) === '');
+    await clickSquare('f3');
+    check('en échec : le fou ne peut que s\'interposer en d1', (await squaresWith('square--move')) === 'd1');
+    await screenshot('4c-echec');
+
+    await startFromFen('4k3/4r3/8/8/8/8/4B3/4K3 w - - 0 1');
+    await clickSquare('e2');
+    check('pièce clouée : aucun coup affiché', (await squaresWith('square--move')) === '' && (await squaresWith('square--capture')) === '');
+
+    console.log('\nPromotion');
+    // Pion noir en h2 : après la promotion, le matériel reste suffisant et la partie continue.
+    await startFromFen('8/4P3/8/8/8/8/k6p/4K3 w - - 0 1');
+    await clickSquare('e7');
+    await clickSquare('e8');
+    const promotionOpen = () => evaluate("document.getElementById('dialog-promotion').open");
+    check('pion sur la dernière rangée : choix de promotion ouvert', await promotionOpen());
+    const promoImages = await evaluate(`[...document.querySelectorAll('#dialog-promotion [data-promotion]')].map(b =>
+        b.dataset.promotion + ':' + new URL(b.querySelector('img').src).pathname.split('/').pop() + ':' + (b.querySelector('img').naturalWidth > 0) + ':' + b.textContent.trim()).join('|')`);
+    check('4 choix avec les pièces blanches : Dame, Tour, Fou, Cavalier', promoImages
+        === 'q:wQ.svg:true:Dame|r:wR.svg:true:Tour|b:wB.svg:true:Fou|n:wN.svg:true:Cavalier', promoImages);
+    check('focus sur « Dame » à l\'ouverture', (await evaluate('document.activeElement.dataset.promotion')) === 'q');
+    await screenshot('4d-promotion');
+    await press('Escape', 'Escape', 27);
+    check('Échap annule : pion toujours en e7, rien en e8', !(await promotionOpen())
+        && (await pieceOn('e7')) === 'wp' && (await pieceOn('e8')) === null && (await statusText()) === 'À votre tour');
+    check('après annulation, le pion reste sélectionné avec sa destination', (await squaresWith('square--selected')) === 'e7'
+        && (await squaresWith('square--move')) === 'e8');
+    await clickSquare('e8');
+    await click('#dialog-promotion [data-promotion="n"]');
+    check('choix « Cavalier » : cavalier blanc en e8', !(await promotionOpen()) && (await pieceOn('e8')) === 'wn'
+        && (await pieceOn('e7')) === null);
+    check('après la promotion : tour du robot', (await statusText()) === 'Tour du robot');
+    check('affichage identique à l\'état Chess.js (promotion)', await displayMatchesChessJs());
+    await startFromFen('8/4P3/8/8/8/8/k7/4K3 w - - 0 1');
+    await clickSquare('e7');
+    await clickSquare('e8');
+    await click('#dialog-promotion [data-promotion="n"]');
+    check('promotion en cavalier contre roi seul : nulle par matériel insuffisant détectée',
+        (await statusText()) === 'Partie terminée : Matériel insuffisant — match nul');
+
+    console.log('\nFin de partie détectée (affichage complet en phase 7)');
+    await startFromFen('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1');
+    await clickSquare('a1');
+    await clickSquare('a8');
+    check('mat du couloir : « Partie terminée : Échec et mat »', (await statusText()) === 'Partie terminée : Échec et mat');
+    await clickSquare('g1');
+    check('partie terminée : plus aucune sélection possible', (await squaresWith('square--selected')) === '');
+    await screenshot('4e-echec-et-mat');
+
+    console.log('\nJeu — joueur Noirs (échiquier retourné)');
+    await click('#btn-abandon');
+    await click('#btn-abandon-confirm');
+    await click('#btn-end-menu');
+    await click('#btn-new-game');
+    await click(choice('playerColor', 'b'));
+    await click('#btn-config-start');
+    await waitForPieces();
+    check('Noirs : les Blancs (robot) commencent, « Tour du robot »', (await statusText()) === 'Tour du robot');
+    await clickSquare('e7');
+    check('Noirs : impossible de jouer avant le robot', (await squaresWith('square--selected')) === '');
+    await opponentMove('e2', 'e4');
+    const e7Pos = await evaluate(`(() => { const rows = [...document.querySelectorAll('#board .board__row')];
+        const i = rows.findIndex(r => r.querySelector('[data-square="e7"]'));
+        return { row: i, col: [...rows[i].children].findIndex(c => c.dataset.square === 'e7') }; })()`);
+    check('vue Noirs : e7 affichée 2e rangée en partant du bas, 4e colonne', e7Pos.row === 6 && e7Pos.col === 3, JSON.stringify(e7Pos));
+    await clickSquare('e7');
+    check('vue Noirs : clic sur e7 → coups e6, e5 sur les bonnes cases', (await squaresWith('square--selected')) === 'e7'
+        && (await squaresWith('square--move')) === 'e5,e6');
+    await screenshot('4f-noirs-selection');
+    await clickSquare('e5');
+    check('vue Noirs : coup e7 → e5 joué', (await pieceOn('e5')) === 'bp' && (await pieceOn('e7')) === null);
+    check('affichage identique à l\'état Chess.js (vue Noirs)', await displayMatchesChessJs());
+    await startFromFen('4k3/8/8/8/8/8/4p3/K7 b - - 0 1');
+    await clickSquare('e2');
+    await clickSquare('e1');
+    const blackPromo = await evaluate(`new URL(document.querySelector('#dialog-promotion [data-promotion="q"] img').src).pathname.split('/').pop()`);
+    check('promotion vue Noirs : pièces noires proposées', blackPromo === 'bQ.svg', blackPromo);
+    await click('#dialog-promotion [data-promotion="r"]');
+    check('promotion vue Noirs : tour noire en e1', (await pieceOn('e1')) === 'br');
+
     await click('#btn-abandon');
     await click('#btn-abandon-confirm');
     await click('#btn-end-menu');

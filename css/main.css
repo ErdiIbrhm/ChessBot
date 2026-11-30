@@ -458,3 +458,46 @@ fieldset {
         flex-direction: column;
     }
 }
+
+/* ---------- Dialogue de promotion (phase 4) : cartes comme les options de configuration ---------- */
+
+.promotion-choices {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.promotion-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px;
+    background: var(--color-surface-raised);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+}
+
+.promotion-choice img {
+    width: 56px;
+    height: 56px;
+    padding: 4px;
+    background: var(--board-light);
+    border-radius: var(--radius-md);
+}
+
+.promotion-choice:hover {
+    border-color: var(--color-accent);
+}
+
+.promotion-choice:focus-visible {
+    border-color: var(--color-accent);
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+}

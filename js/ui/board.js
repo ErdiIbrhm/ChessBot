@@ -4,7 +4,8 @@
  * Ce module ne connaît pas les règles : il affiche ce qu'on lui donne.
  * - `renderBoard(container, orientation)` construit les 64 cases dans l'ordre d'affichage ;
  * - `renderPieces(container, pieces)` place les pièces sur leurs cases ;
- * - `setSquareState(container, state, squares)` applique un état visuel (préparé pour la phase 4).
+ * - `setSquareState(container, state, squares)` applique un état visuel (sélection, coups, échec…).
+ * Les clics et le clavier sont gérés par js/ui/boardController.js.
  *
  * Chaque case porte son nom réel (`data-square="e4"`) : retourner l'échiquier change
  * l'ordre des cases à l'écran, jamais leur nom ni la position des pièces.
@@ -20,6 +21,7 @@ export const SQUARE_STATES = Object.freeze({
     lastMove: 'square--last-move',    // départ et arrivée du dernier coup
     move: 'square--move',             // destination possible (point vert)
     capture: 'square--capture',       // capture possible (anneau rouge)
+    check: 'square--check',           // roi en échec (phase 4)
 });
 
 /** Chemin du fichier SVG d'une pièce, ex. pion blanc → assets/pieces/cburnett/wP.svg */

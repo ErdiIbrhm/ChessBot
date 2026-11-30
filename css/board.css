@@ -119,3 +119,31 @@
     height: 88.6%;
     border: 8.6cqw solid var(--board-capture-ring);
 }
+
+/* ---------- Phase 4 : interaction ---------- */
+
+/* Roi en échec : halo rouge (couleur « danger » du projet ; état absent de la maquette) */
+.square--check {
+    background-image: radial-gradient(circle, rgba(208, 96, 92, 0.95) 0%, rgba(208, 96, 92, 0.55) 40%, transparent 72%);
+}
+
+/* Curseur « main » seulement quand le joueur peut jouer */
+.board[data-turn="player"] .square {
+    cursor: pointer;
+}
+
+/* Focus clavier visible (flèches + Entrée), sans gêner la souris */
+.square:focus {
+    outline: none;
+}
+
+.square:focus-visible {
+    box-shadow: inset 0 0 0 3px var(--color-accent);
+}
+
+/* Roi en échec ET sélectionné : on montre les deux calques (sélection au-dessus) */
+.square--check.square--selected {
+    background-image:
+        linear-gradient(var(--board-selected), var(--board-selected)),
+        radial-gradient(circle, rgba(208, 96, 92, 0.95) 0%, rgba(208, 96, 92, 0.55) 40%, transparent 72%);
+}

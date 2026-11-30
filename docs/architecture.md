@@ -38,7 +38,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 3)
+### Existant (après la phase 4)
 
 | Fichier | Rôle |
 | --- | --- |
@@ -46,14 +46,18 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `css/tokens.css` | Jetons de design issus de Figma (couleurs, rayons, police) |
 | `css/main.css` | Base, boutons, cartes, menu, configuration, fin de partie, quitter, dialogue |
 | `css/game.css` | Écran de jeu : en-tête, grille 3 colonnes, panneaux, barre de statut |
-| `css/board.css` | Échiquier : cases, coordonnées, pièces, états visuels (sélection, dernier coup, coup/capture possible) |
-| `js/main.js` | Point d'entrée : relie les boutons à la navigation et à l'état (voir §2.1) |
+| `css/board.css` | Échiquier : cases, coordonnées, pièces, états visuels (sélection, dernier coup, coup/capture possible, échec), focus clavier |
+| `js/main.js` | Point d'entrée : relie les boutons à la navigation, à l'état et au contrôleur de l'échiquier (voir §2.1, §2.3) |
 | `js/config.js` | Constantes partagées : version, moteur, temps max, couleurs, niveaux, paramètres par défaut |
 | `js/state.js` | Paramètres de la partie (couleur, difficulté) en mémoire, avec validation |
 | `js/game/result.js` | Construction du résultat de fin de partie (phase 2 : abandon uniquement) |
 | `js/game/squares.js` | Géométrie : noms de cases a1–h8, couleur des cases, ordre d'affichage et coordonnées selon l'orientation |
 | `js/game/position.js` | Liste des pièces d'une position à partir de Chess.js ; noms français des pièces |
+| `js/game/game.js` | Classe `ChessGame` : partie en cours (instance Chess.js), tour du joueur, coups légaux, coups, échec, fins de partie |
+| `js/game/selection.js` | `resolveClick()` : décide de l'action d'un clic (sélectionner, désélectionner, jouer, promouvoir, ignorer) |
 | `js/ui/board.js` | Rendu de l'échiquier : 64 cases, coordonnées, pièces SVG, application des états visuels |
+| `js/ui/boardController.js` | Clics et clavier sur les cases → sélection, coups, promotion, surbrillances, statut minimal |
+| `js/ui/promotion.js` | Boîte de dialogue de choix de la pièce de promotion |
 | `js/ui/screens.js` | Navigation : affiche un écran, masque les autres, gère focus et titre d'onglet |
 | `js/ui/views.js` | Lecture du formulaire de configuration, remplissage de l'en-tête et de l'écran de fin |
 | `js/diagnostics.js` | Vérifications de démarrage (console) — **temporaire**, supprimé quand le jeu sera en place |
@@ -118,16 +122,53 @@ Les modules `ui/` sont les seuls à manipuler la page.
   (`cqw`), donc proportionnelles.
 - **États visuels** préparés, sans logique : valeurs Figma — sélection jaune 70 %, dernier coup jaune 55 %,
   coup possible point vert `#2F6B46` 55 % (22/70), capture possible anneau `#C0392B` (62/70, trait 6/70).
-- **Accessibilité** : `role="grid"` / `row` / `gridcell` et `aria-label` par case. La navigation au clavier
-  sur les cases sera ajoutée avec la sélection (phase 4).
+- **Accessibilité** : `role="grid"` / `row` / `gridcell` et `aria-label` par case ; navigation au clavier
+  ajoutée en phase 4 (§2.3).
+
+### 2.3 Déplacements et règles (phase 4)
+
+```
+ clic / Entrée sur une case
+        │
+        ▼
+ ui/boardController.js ── resolveClick(partie, sélection, case) ──► game/selection.js   (décide, ne modifie rien)
+        │                                                            └─ ChessGame.canSelect / getTargets
+        │ action
+        ├─ select / deselect ─► setSquareState (sélection, points, anneaux)
+        ├─ move ──────────────► ChessGame.playPlayerMove() ──► Chess.js .move()
+        ├─ promote ───────────► askPromotion() (dialogue) ──► ChessGame.playPlayerMove({ promotion })
+        └─ après un coup : renderPieces(ChessGame.getPieces()) + dernier coup + échec + statut
+```
+
+- **Une seule source de vérité : Chess.js.** `ChessGame` ne réimplémente aucune règle. Après chaque coup,
+  l'affichage est reconstruit à partir de `chess.board()` : il ne peut pas diverger de l'état réel.
+- **Sélection** : `resolveClick` est une fonction pure (testée sans navigateur). Seules les pièces du joueur,
+  à son tour, sont sélectionnables ; même case = désélection ; autre pièce à soi = changement ; destination
+  légale = coup ; autre case = désélection sans coup.
+- **Coups légaux** : `ChessGame.getTargets(case)` regroupe les coups Chess.js par destination ; `isCapture`
+  vient de `move.captured` (la prise en passant est donc bien affichée comme une capture) ; les 4 coups de
+  promotion vers une même case forment une seule destination.
+- **Promotion** : `<dialog>` avec 4 boutons (pièces SVG de la couleur du joueur). Chess.js refuse un coup de
+  promotion sans pièce : aucune dame n'est imposée. Annuler (bouton ou Échap) ne joue rien et garde le pion
+  sélectionné. Tant que le dialogue est ouvert, l'échiquier est inaccessible.
+- **Échec** : halo rouge sur la case du roi (`square--check`, couleur « danger » du projet — état absent de la
+  maquette). Les coups qui laisseraient le roi en échec ne sont jamais proposés (Chess.js).
+- **Tour du robot** : sans IA (phase 6), le joueur ne peut plus jouer après son coup ; le statut indique
+  « Tour du robot ». `boardController.playOpponentMove(coup)` est l'entrée prévue pour le robot.
+- **Fins de partie** : `ChessGame.getStatus()` (mat, pat, matériel insuffisant, répétition, 50 coups) ; le statut
+  affiche « Partie terminée : … » et l'échiquier est bloqué. L'écran de résultat complet viendra en phase 7.
+- **Clavier** : une seule case atteignable par Tab (« roving tabindex »), flèches pour se déplacer dans l'ordre
+  affiché (donc aussi en vue Noirs), Entrée ou Espace pour sélectionner / jouer.
+- **Accès de test** : avec l'adresse `?test`, `main.js` expose `window.chessbotTest` (partir d'une FEN, jouer un
+  coup de l'adversaire, lire la FEN). Il sert aux tests navigateur des règles particulières tant que le robot
+  n'existe pas ; il est inactif en utilisation normale.
 
 ### Prévu (phases suivantes) — à confirmer au fil du développement
 
 | Fichier | Responsabilité | Phase |
 | --- | --- | --- |
-| `js/ui/board.js` (suite) | Clics et clavier sur les cases, choix de promotion | 4 |
 | `js/ui/panels.js` | Historique des coups (notation française longue, §7.1), pièces capturées, avantage matériel, barre de statut | 5 |
-| `js/game/gameController.js` | État de la partie et enchaînement des tours ; utilise Chess.js ; pause, redémarrage, fins de partie | 4–7 |
+| `js/game/game.js` (suite) | Pause, enchaînement automatique joueur ↔ robot, résultat de fin de partie | 6–7 |
 | `js/ai/engine.js` | Client du Worker Stockfish : protocole UCI, niveaux, limite de 5 s, arrêt | 6 |
 
 Choix de découpage : **un module par responsabilité réelle**, pas un fichier par fonctionnalité.
@@ -195,7 +236,7 @@ trouvé jusque-là — exactement le comportement demandé.
 **Pause (F23)** : si le robot réfléchit, on envoie `stop` et on ignore le coup renvoyé ; à la reprise,
 la recherche est relancée sur la même position.
 
-## 5. Gestion de l'état (prévue)
+## 5. Gestion de l'état
 
 Le gestionnaire de partie conserve en mémoire : couleur du joueur, difficulté, instance Chess.js,
 état courant et résultat. États envisagés :
@@ -209,6 +250,11 @@ menu → configuration → tourJoueur ⇄ robotRéfléchit → terminée → (re
 
 Les données dérivées (historique affiché, pièces capturées, dernier coup) sont recalculées depuis
 `chess.history({ verbose: true })` : une seule source de vérité, pas de risque d'incohérence.
+
+Réalisé en phase 4 : l'instance Chess.js de la partie vit dans `ChessGame` (`js/game/game.js`), créée par
+`startGame()` à chaque nouvelle partie ou « Recommencer » ; la sélection courante vit dans `boardController`.
+Le gestionnaire initialement nommé `gameController.js` dans ce document correspond à ce découpage
+`game.js` (état, sans DOM) + `boardController.js` (interaction).
 
 ## 6. Fonctionnement hors ligne
 

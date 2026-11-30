@@ -116,7 +116,7 @@
                 <!-- Échiquier : 64 cases générées par js/ui/board.js ; barre de statut (phase 5) -->
                 <div class="game-layout__center">
                     <div class="board" id="board" role="grid" aria-label="Échiquier"></div>
-                    <p class="status-bar" id="game-status" role="status">
+                    <p class="status-bar" id="game-status" role="status" data-state="player">
                         <span class="status-bar__light" aria-hidden="true"></span>
                         <span class="status-bar__text">Partie prête</span>
                     </p>
@@ -130,6 +130,31 @@
                     <p class="panel__legend">Notation : C cavalier · F fou · T tour · D dame · R roi</p>
                 </section>
             </div>
+
+            <!-- Promotion d'un pion (phase 4) : même style que la boîte d'abandon.
+                 Chaque bouton ferme le dialogue avec sa valeur (method="dialog"). -->
+            <dialog class="dialog" id="dialog-promotion" aria-labelledby="dialog-promotion-title"
+                    aria-describedby="dialog-promotion-text">
+                <h2 class="dialog__title" id="dialog-promotion-title">Promotion du pion</h2>
+                <p class="dialog__text" id="dialog-promotion-text">Choisissez la pièce qui remplace votre pion.</p>
+                <form method="dialog" class="promotion-choices">
+                    <button type="submit" class="promotion-choice" value="q" data-promotion="q" autofocus>
+                        <img alt=""><span>Dame</span>
+                    </button>
+                    <button type="submit" class="promotion-choice" value="r" data-promotion="r">
+                        <img alt=""><span>Tour</span>
+                    </button>
+                    <button type="submit" class="promotion-choice" value="b" data-promotion="b">
+                        <img alt=""><span>Fou</span>
+                    </button>
+                    <button type="submit" class="promotion-choice" value="n" data-promotion="n">
+                        <img alt=""><span>Cavalier</span>
+                    </button>
+                </form>
+                <form method="dialog" class="actions-row">
+                    <button type="submit" class="btn btn--secondary" value="">Annuler le coup</button>
+                </form>
+            </dialog>
 
             <!-- 5 · Confirmation d'abandon (maquette Figma 1:280) -->
             <dialog class="dialog" id="dialog-abandon" aria-labelledby="dialog-abandon-title"

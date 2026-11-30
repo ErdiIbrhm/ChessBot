@@ -147,7 +147,17 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--color-text-muted); /* couleur d'état ajoutée en phase 5 */
+    background: var(--color-text-muted);
+}
+
+/* Voyant minimal (phase 4) : vert au tour du joueur (Figma #4f9d6b), or au tour du robot.
+   La barre de statut complète (« Le robot réfléchit… ») est prévue en phase 5. */
+.status-bar[data-state="player"] .status-bar__light {
+    background: var(--color-status-player);
+}
+
+.status-bar[data-state="robot"] .status-bar__light {
+    background: var(--color-accent);
 }
 
 /* ---------- Écrans plus étroits que la maquette (1280 px) ---------- */

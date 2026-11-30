@@ -11,13 +11,19 @@ import { getSettings, setSettings } from './state.js';
 import { createAbandonResult } from './game/result.js';
 import { showScreen } from './ui/screens.js';
 import { fillConfigForm, readConfigForm, renderGameHeader, renderResult } from './ui/views.js';
-import { renderBoard, renderPieces } from './ui/board.js';
-import { getInitialPieces } from './game/position.js';
+import { renderBoard } from './ui/board.js';
+import { createBoardController } from './ui/boardController.js';
+import { ChessGame } from './game/game.js';
 import { checkRules, checkEngine } from './diagnostics.js';
 
 const configForm = document.getElementById('config-form');
 const abandonDialog = document.getElementById('dialog-abandon');
 const boardElement = document.getElementById('board');
+const boardController = createBoardController({
+    board: boardElement,
+    status: document.getElementById('game-status'),
+    promotionDialog: document.getElementById('dialog-promotion'),
+});
 
 /** Associe une action au clic sur l'élément d'identifiant donné. */
 function onClick(id, action) {
@@ -31,15 +37,16 @@ function openConfig() {
 }
 
 /**
- * Démarre l'écran Partie avec les paramètres enregistrés : échiquier orienté
- * selon la couleur du joueur, pièces en position initiale.
- * Les coups (phase 4) et le robot (phase 6) seront branchés ici.
+ * Démarre une partie avec les paramètres enregistrés : nouvelle partie Chess.js,
+ * échiquier orienté selon la couleur du joueur, pièces affichées depuis Chess.js.
+ * Le robot (phase 6) sera branché ici.
+ * @param {string} [fen] position de départ (uniquement pour les tests), sinon position initiale
  */
-function startGame() {
+function startGame(fen) {
     const settings = getSettings();
     renderGameHeader(settings);
     renderBoard(boardElement, settings.playerColor);
-    renderPieces(boardElement, getInitialPieces());
+    boardController.start(new ChessGame({ playerColor: settings.playerColor, fen }));
     showScreen('game');
 }
 
@@ -69,7 +76,7 @@ function bindEvents() {
     });
 
     // Fin de partie
-    onClick('btn-restart', startGame);
+    onClick('btn-restart', () => startGame());
     onClick('btn-end-menu', () => showScreen('menu'));
 }
 
@@ -86,9 +93,26 @@ async function runDiagnostics() {
     }
 }
 
+/**
+ * Accès réservé aux tests automatisés, activé uniquement avec l'adresse « ?test ».
+ * Sans robot (phase 6), il permet de jouer les coups de l'adversaire et de partir
+ * d'une position précise (roque, prise en passant, promotion…). Inactif en utilisation normale.
+ */
+function exposeTestHooks() {
+    if (!new URLSearchParams(window.location.search).has('test')) {
+        return;
+    }
+    window.chessbotTest = {
+        startFromFen: (fen) => startGame(fen),
+        playOpponentMove: (move) => boardController.playOpponentMove(move),
+        fen: () => boardController.getGame()?.chess.fen(),
+    };
+}
+
 function init() {
     document.getElementById('app-version').textContent = APP_VERSION;
     bindEvents();
+    exposeTestHooks();
     showScreen('menu');
     runDiagnostics();
 }

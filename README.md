@@ -3,10 +3,10 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 3 (échiquier).** On peut parcourir tous les écrans (menu, configuration, partie,
-> confirmation d'abandon, fin de partie, « Quitter ») ; l'écran Partie affiche l'échiquier 8 × 8 avec les
-> 32 pièces en position initiale, orienté selon la couleur choisie. Les déplacements, les règles et l'IA
-> seront développés dans les phases suivantes.
+> **État actuel : phase 4 (déplacements et règles).** Le joueur sélectionne ses pièces, voit les coups
+> légaux et joue à la souris ou au clavier ; toutes les règles (roque, prise en passant, promotion avec choix,
+> échec) sont appliquées par Chess.js. Le robot (Stockfish) n'est pas encore branché : après le coup du
+> joueur, la partie attend le « tour du robot ». Historique, captures, IA et pause viendront ensuite.
 
 ## Technologies
 
@@ -78,13 +78,17 @@ ChessBot/
 │   ├── state.js          Paramètres de la partie (couleur, difficulté), en mémoire
 │   ├── diagnostics.js    Vérifications de démarrage (console, temporaire)
 │   ├── game/
+│   │   ├── game.js       Partie en cours (Chess.js) : tour, coups légaux, coups, échec, fins de partie
+│   │   ├── selection.js  Action à effectuer lors d'un clic sur une case
 │   │   ├── squares.js    Cases a1–h8, couleurs, ordre d'affichage selon l'orientation
 │   │   ├── position.js   Liste des pièces d'une position (Chess.js)
 │   │   └── result.js     Résultat affiché en fin de partie
 │   └── ui/
 │       ├── screens.js    Navigation entre les écrans
 │       ├── views.js      Lecture / affichage du contenu des écrans
-│       └── board.js      Rendu de l'échiquier (cases, coordonnées, pièces SVG)
+│       ├── board.js      Rendu de l'échiquier (cases, coordonnées, pièces SVG)
+│       ├── boardController.js  Clics / clavier sur l'échiquier, coups, surbrillances
+│       └── promotion.js  Choix de la pièce de promotion
 ├── vendor/               Bibliothèques tierces embarquées (hors ligne)
 │   ├── chess.js/
 │   └── stockfish/
@@ -94,7 +98,7 @@ ChessBot/
 ├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md … rapport-phase-3.md
+    ├── rapport-phase-1.md … rapport-phase-4.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```
