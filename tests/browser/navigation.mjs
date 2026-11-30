@@ -178,6 +178,17 @@ async function run({ send, events }) {
         });
         return placement;
     }
+    /* --- Aides phase 5 : panneaux --- */
+    const historyText = () => evaluate(`[...document.querySelectorAll('#history-list .history-row')]
+        .map(r => [...r.children].map(c => c.textContent).join('|')).join(' / ')`);
+    const capturedOn = (id) => evaluate(`[...document.querySelectorAll('#${id} .captured-piece')]
+        .map(i => i.dataset.piece + (i.complete && i.naturalWidth > 0 ? '' : '(non chargé)')).join(',')`);
+    const textOf = (id) => evaluate(`document.getElementById('${id}').textContent`);
+    const statusDetail = () => evaluate("document.querySelector('#game-status .status-bar__detail').textContent");
+    const statusLight = () => evaluate("getComputedStyle(document.querySelector('#game-status .status-bar__light')).backgroundColor");
+    /** Coup du joueur au clic (case de départ puis d'arrivée). */
+    const playerMove = async (lan) => { await clickSquare(lan.slice(0, 2)); await clickSquare(lan.slice(2, 4)); };
+
     const displayMatchesChessJs = async () => {
         const shown = (await boardReport()).placement;
         const real = fenPlacement(await evaluate('window.chessbotTest.fen()'));
@@ -402,6 +413,14 @@ async function run({ send, events }) {
     board = await boardReport();
     check('capture e4 × d5 : 31 pièces, pion blanc en d5', board.pieceCount === 31 && board.placement.d5 === 'wp');
     check('affichage identique à l\'état Chess.js', await displayMatchesChessJs());
+    check('historique mis à jour : « 1.|e2-e4|d7-d5 / 2.|e4xd5| »', (await historyText()) === '1.|e2-e4|d7-d5 / 2.|e4xd5|',
+        await historyText());
+    check('pion noir affiché dans « Capturées par le joueur », rien côté robot',
+        (await capturedOn('captured-by-player')) === 'bp' && (await capturedOn('captured-by-robot')) === '');
+    check('avantage matériel : joueur +1, robot −1', (await textOf('advantage-player')) === 'Avantage matériel : +1'
+        && (await textOf('advantage-robot')) === 'Avantage matériel : −1');
+    check('tour du robot : précision « pas encore disponible » affichée', (await statusText()) === 'Tour du robot'
+        && (await statusDetail()).includes('pas encore disponible'));
 
     console.log('\nJeu — clavier');
     await startFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -478,13 +497,78 @@ async function run({ send, events }) {
     await clickSquare('e8');
     await click('#dialog-promotion [data-promotion="n"]');
     check('promotion en cavalier contre roi seul : nulle par matériel insuffisant détectée',
-        (await statusText()) === 'Partie terminée : Matériel insuffisant — match nul');
+        (await statusText()) === 'Partie terminée : nulle par matériel insuffisant');
+
+    console.log('\nHistorique, captures et statut — partie de l\'Opéra (17 coups, au clic)');
+    await startFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    check('nouvelle partie : historique vide, message affiché, captures vides, égalité',
+        (await historyText()) === '' && !(await evaluate("document.getElementById('history-empty').hidden"))
+        && (await capturedOn('captured-by-player')) === '' && (await capturedOn('captured-by-robot')) === ''
+        && (await textOf('advantage-player')) === 'Avantage matériel : égalité');
+    check('voyant vert « À votre tour »', (await statusLight()) === 'rgb(79, 157, 107)', await statusLight());
+    const OPERA = ['e2e4', 'e7e5', 'g1f3', 'd7d6', 'd2d4', 'c8g4', 'd4e5', 'g4f3', 'd1f3', 'd6e5', 'f1c4', 'g8f6',
+        'f3b3', 'd8e7', 'b1c3', 'c7c6', 'c1g5', 'b7b5', 'c3b5', 'c6b5', 'c4b5', 'b8d7', 'e1c1', 'a8d8', 'd1d7', 'd8d7',
+        'h1d1', 'e7e6', 'b5d7', 'f6d7', 'b3b8', 'd7b8', 'd1d8'];
+    let operaOk = true;
+    for (let i = 0; i < OPERA.length; i++) {
+        if (i % 2 === 0) await playerMove(OPERA[i]);
+        else operaOk = (await opponentMove(OPERA[i].slice(0, 2), OPERA[i].slice(2, 4))) && operaOk;
+        if (i === 0) {
+            check('après 1.e4 : tour incomplet « 1.|e2-e4| », aucun coup noir inventé', (await historyText()) === '1.|e2-e4|');
+            check('voyant or au tour du robot', (await statusLight()) === 'rgb(200, 150, 62)', await statusLight());
+        }
+        if (i === 20) {
+            check('11.Fxb5+ : « Échec ! Tour du robot », voyant rouge', (await statusText()) === 'Échec ! Tour du robot'
+                && (await statusLight()) === 'rgb(208, 96, 92)');
+            check('historique en cours : « 11.|Fc4xb5+| »', (await historyText()).endsWith('11.|Fc4xb5+|'));
+        }
+        if (i === 22) {
+            check('12.O-O-O noté « O-O-O »', (await historyText()).endsWith('12.|O-O-O|'));
+        }
+    }
+    check('les 33 demi-coups ont été joués (17 du joueur au clic, 16 de l\'adversaire)', operaOk
+        && (await evaluate("document.querySelectorAll('#history-list .history-row').length")) === 17);
+    const opera = await historyText();
+    check('historique complet : numéros 1 à 17 dans l\'ordre', opera.split(' / ').every((row, i) => row.startsWith(`${i + 1}.|`)));
+    check('notation : « 4.|d4xe5|Fg4xf3 », « 10.|Cc3xb5|c6xb5 », « 17.|Td1-d8#| »', opera.includes('4.|d4xe5|Fg4xf3')
+        && opera.includes('10.|Cc3xb5|c6xb5') && opera.endsWith('17.|Td1-d8#|'), opera);
+    check('dernière ligne mise en évidence', await evaluate(
+        "document.querySelector('#history-list .history-row:last-child').classList.contains('history-row--current')"));
+    const scroll = await evaluate(`(() => { const l = document.getElementById('history-list');
+        return { scrollable: l.scrollHeight > l.clientHeight, atBottom: Math.abs(l.scrollHeight - l.clientHeight - l.scrollTop) < 2,
+                 panel: document.querySelector('.panel--history').offsetHeight }; })()`);
+    check('longue partie : la liste défile, le panneau garde 620 px, dernier coup visible',
+        scroll.scrollable && scroll.atBottom && scroll.panel === 620, JSON.stringify(scroll));
+    check('pièces prises par le joueur (Blancs) : 3 pions, cavalier, fou, tour noirs — SVG chargés',
+        (await capturedOn('captured-by-player')) === 'bp,bp,bp,bn,bb,br', await capturedOn('captured-by-player'));
+    check('pièces prises par le robot (Noirs) : pion, 2 cavaliers, fou, tour, dame blancs',
+        (await capturedOn('captured-by-robot')) === 'wp,wn,wn,wb,wr,wq', await capturedOn('captured-by-robot'));
+    check('avantage matériel : joueur −10, robot +10 (simple décompte des prises)',
+        (await textOf('advantage-player')) === 'Avantage matériel : −10' && (await textOf('advantage-robot')) === 'Avantage matériel : +10');
+    check('statut final : « Échec et mat — les Blancs gagnent », sans précision robot',
+        (await statusText()) === 'Échec et mat — les Blancs gagnent' && (await statusDetail()) === '');
+    check('affichage identique à l\'état Chess.js (fin de la partie de l\'Opéra)', await displayMatchesChessJs());
+    check('aucun débordement horizontal avec l\'historique long', await evaluate('document.documentElement.scrollWidth <= window.innerWidth'));
+    await screenshot('5a-partie-opera');
+
+    console.log('\nStatut — échec au joueur et nulles');
+    await startFromFen('4k3/8/8/8/8/5B2/3P1P2/r3K3 w - - 0 1');
+    check('« Échec ! À votre tour », voyant rouge', (await statusText()) === 'Échec ! À votre tour'
+        && (await statusLight()) === 'rgb(208, 96, 92)');
+    await startFromFen('4k3/8/8/8/8/8/8/R3K3 w - - 99 80');
+    await playerMove('a1a2');
+    check('règle des 50 coups : « Partie terminée : nulle par la règle des 50 coups »',
+        (await statusText()) === 'Partie terminée : nulle par la règle des 50 coups');
+    await startFromFen('7k/8/5QK1/8/8/8/8/8 w - - 0 1');
+    await playerMove('f6f7');
+    check('pat : « Partie terminée : pat, match nul »', (await statusText()) === 'Partie terminée : pat, match nul');
+    await screenshot('5b-pat');
 
     console.log('\nFin de partie détectée (affichage complet en phase 7)');
     await startFromFen('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1');
     await clickSquare('a1');
     await clickSquare('a8');
-    check('mat du couloir : « Partie terminée : Échec et mat »', (await statusText()) === 'Partie terminée : Échec et mat');
+    check('mat du couloir : « Échec et mat — les Blancs gagnent »', (await statusText()) === 'Échec et mat — les Blancs gagnent');
     await clickSquare('g1');
     check('partie terminée : plus aucune sélection possible', (await squaresWith('square--selected')) === '');
     await screenshot('4e-echec-et-mat');
@@ -511,6 +595,8 @@ async function run({ send, events }) {
     await screenshot('4f-noirs-selection');
     await clickSquare('e5');
     check('vue Noirs : coup e7 → e5 joué', (await pieceOn('e5')) === 'bp' && (await pieceOn('e7')) === null);
+    check('vue Noirs : historique « 1.|e2-e4|e7-e5 », puis « Tour du robot »', (await historyText()) === '1.|e2-e4|e7-e5'
+        && (await statusText()) === 'Tour du robot');
     check('affichage identique à l\'état Chess.js (vue Noirs)', await displayMatchesChessJs());
     await startFromFen('4k3/8/8/8/8/8/4p3/K7 b - - 0 1');
     await clickSquare('e2');

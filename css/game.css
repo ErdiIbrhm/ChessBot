@@ -114,20 +114,64 @@
     border-radius: var(--radius-md);
 }
 
+/* Pièces capturées : icônes de 40 px (maquette), retour à la ligne si nombreuses */
+.captured-piece {
+    display: block;
+    width: 40px;
+    height: 40px;
+}
+
+/* Avantage du camp du panneau mis en évidence (or), retard en texte discret */
+.panel__note[data-sign="positive"] {
+    color: var(--color-accent);
+    font-weight: 600;
+}
+
+/* ---------- Historique (maquette : panneau 300 × 620, lignes de 35 px, colonnes 40 / 100 / 100) ---------- */
+
 .panel--history {
     gap: 10px;
-    min-height: 620px;
+    /* 620 px (maquette), réduit sur les fenêtres basses pour rester dans l'écran comme l'échiquier */
+    height: min(620px, calc(100vh - 110px));
+    min-height: 320px;
     padding: 20px;
 }
 
 .history-list {
+    flex: 0 1 auto;         /* la légende suit les coups (maquette) ; la liste rétrécit puis défile */
+    min-height: 0;          /* permet le défilement dans le panneau flex */
     margin: 0;
     padding: 0;
+    overflow-y: auto;       /* longue partie : la liste défile, le panneau garde sa taille */
     list-style: none;
 }
 
 .history-list:empty {
     display: none;
+}
+
+.history-row {
+    display: grid;
+    grid-template-columns: 40px 1fr 1fr;
+    align-items: baseline;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+}
+
+.history-row--current {
+    background: var(--color-surface-raised);
+}
+
+.history-row__number {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.history-row__move {
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 /* ---------- Barre de statut (l'échiquier est stylé dans board.css) ---------- */
@@ -144,20 +188,32 @@
 }
 
 .status-bar__light {
+    flex: none;
     width: 12px;
     height: 12px;
     border-radius: 50%;
     background: var(--color-text-muted);
 }
 
-/* Voyant minimal (phase 4) : vert au tour du joueur (Figma #4f9d6b), or au tour du robot.
-   La barre de statut complète (« Le robot réfléchit… ») est prévue en phase 5. */
+/* Précision secondaire (maquette : texte 13 px, couleur discrète) */
+.status-bar__detail {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+/* Voyant : vert au tour du joueur (Figma #4f9d6b), or au tour du robot, gris en fin de partie,
+   rouge en cas d'échec (prioritaire). */
 .status-bar[data-state="player"] .status-bar__light {
     background: var(--color-status-player);
 }
 
 .status-bar[data-state="robot"] .status-bar__light {
     background: var(--color-accent);
+}
+
+.status-bar[data-check="true"] .status-bar__light {
+    background: var(--color-danger);
 }
 
 /* ---------- Écrans plus étroits que la maquette (1280 px) ---------- */
@@ -173,7 +229,8 @@
     }
 
     .panel--history {
-        min-height: 0;
+        height: auto;
+        max-height: 360px;
     }
 }
 

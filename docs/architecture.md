@@ -38,7 +38,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 4)
+### Existant (après la phase 5)
 
 | Fichier | Rôle |
 | --- | --- |
@@ -55,8 +55,13 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `js/game/position.js` | Liste des pièces d'une position à partir de Chess.js ; noms français des pièces |
 | `js/game/game.js` | Classe `ChessGame` : partie en cours (instance Chess.js), tour du joueur, coups légaux, coups, échec, fins de partie |
 | `js/game/selection.js` | `resolveClick()` : décide de l'action d'un clic (sélectionner, désélectionner, jouer, promouvoir, ignorer) |
+| `js/game/notation.js` | `formatMove()` : notation française longue d'un coup Chess.js |
+| `js/game/history.js` | `getHistoryRows()` : historique par tour depuis `chess.history({ verbose: true })` |
+| `js/game/material.js` | `getCaptures()`, `getMaterialBalance()`, `PIECE_VALUES` : prises et avantage matériel |
+| `js/game/status.js` | `getStatusInfo()` : état, texte et précision de la barre de statut |
 | `js/ui/board.js` | Rendu de l'échiquier : 64 cases, coordonnées, pièces SVG, application des états visuels |
-| `js/ui/boardController.js` | Clics et clavier sur les cases → sélection, coups, promotion, surbrillances, statut minimal |
+| `js/ui/boardController.js` | Clics et clavier sur les cases → sélection, coups, promotion, surbrillances ; prévient `onUpdate` après chaque changement |
+| `js/ui/panels.js` | `renderGamePanels()` : affiche historique, pièces capturées, avantage matériel, statut |
 | `js/ui/promotion.js` | Boîte de dialogue de choix de la pièce de promotion |
 | `js/ui/screens.js` | Navigation : affiche un écran, masque les autres, gère focus et titre d'onglet |
 | `js/ui/views.js` | Lecture du formulaire de configuration, remplissage de l'en-tête et de l'écran de fin |
@@ -163,11 +168,42 @@ Les modules `ui/` sont les seuls à manipuler la page.
   coup de l'adversaire, lire la FEN). Il sert aux tests navigateur des règles particulières tant que le robot
   n'existe pas ; il est inactif en utilisation normale.
 
+### 2.4 Historique, captures, matériel et statut (phase 5)
+
+```
+                      chess.history({ verbose: true })   ← seule source (Chess.js)
+                         │            │            │
+           game/history.js   game/material.js   game/status.js (+ ChessGame.getStatus)
+           (notation.js)     captures, bilan      état, texte, précision
+                         └────────────┼────────────┘
+                                      ▼
+   boardController ── onUpdate(partie) ──► ui/panels.js renderGamePanels()
+   (après chaque coup,                        historique · captures · avantage · statut
+    nouvelle partie, promotion)
+```
+
+- **Rien n'est stocké en double** : les panneaux sont recalculés à partir de l'historique Chess.js à chaque
+  changement. L'échiquier, la sélection et le dernier coup sont mis à jour juste avant par `boardController`,
+  dans la même fonction `refreshAll()` : tout reste synchronisé.
+- **Historique** : une ligne par tour (numéro tiré de la FEN avant le coup), coup des Blancs puis des Noirs ;
+  tour incomplet laissé vide (aucun coup inventé) ; « … » côté Blancs si la partie démarre avec les Noirs au trait.
+  Dernière ligne mise en évidence (maquette), liste qui défile dans le panneau de 620 px, dernier coup visible.
+- **Notation** : française longue (§7.1) construite depuis l'objet `Move` (pièce, cases, `captured`, `promotion`,
+  `isKingsideCastle()`…) ; `+` / `#` repris du SAN de Chess.js.
+- **Captures** : `move.captured` de chaque coup, rangé selon le camp qui a pris (`move.color`). Prise en passant
+  et pièce issue d'une promotion correctement comptées (Chess.js donne le type réel de la pièce prise).
+  Panneaux de la maquette : « Capturées par le joueur » / « par le robot » selon la couleur choisie.
+- **Avantage matériel** : différence des valeurs conventionnelles des pièces prises (1, 3, 3, 5, 9 ; roi 0).
+  Simple décompte, pas une évaluation. Chaque panneau l'affiche de son point de vue (« +3 » en or / « −3 »),
+  « égalité » sinon (texte de la maquette). Limite assumée : une promotion sans capture n'apparaît pas.
+- **Statut** : vert « À votre tour », or « Tour du robot » + précision « le robot n'est pas encore disponible
+  dans cette version » (pas de faux « Le robot réfléchit… »), rouge en cas d'échec, gris en fin de partie avec la
+  raison (mat et vainqueur, pat, matériel insuffisant, répétition, 50 coups).
+
 ### Prévu (phases suivantes) — à confirmer au fil du développement
 
 | Fichier | Responsabilité | Phase |
 | --- | --- | --- |
-| `js/ui/panels.js` | Historique des coups (notation française longue, §7.1), pièces capturées, avantage matériel, barre de statut | 5 |
 | `js/game/game.js` (suite) | Pause, enchaînement automatique joueur ↔ robot, résultat de fin de partie | 6–7 |
 | `js/ai/engine.js` | Client du Worker Stockfish : protocole UCI, niveaux, limite de 5 s, arrêt | 6 |
 

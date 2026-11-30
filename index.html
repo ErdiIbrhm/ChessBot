@@ -99,7 +99,7 @@
             </header>
 
             <div class="game-layout">
-                <!-- Pièces capturées (remplies en phase 5) -->
+                <!-- Pièces capturées et avantage matériel (js/ui/panels.js) -->
                 <aside class="game-layout__side" aria-label="Pièces capturées">
                     <section class="panel" aria-labelledby="captured-robot-title">
                         <h2 class="panel__title" id="captured-robot-title">Capturées par le robot</h2>
@@ -113,16 +113,17 @@
                     </section>
                 </aside>
 
-                <!-- Échiquier : 64 cases générées par js/ui/board.js ; barre de statut (phase 5) -->
+                <!-- Échiquier : 64 cases générées par js/ui/board.js ; barre de statut (js/ui/panels.js) -->
                 <div class="game-layout__center">
                     <div class="board" id="board" role="grid" aria-label="Échiquier"></div>
-                    <p class="status-bar" id="game-status" role="status" data-state="player">
+                    <p class="status-bar" id="game-status" role="status" data-state="player" data-check="false">
                         <span class="status-bar__light" aria-hidden="true"></span>
-                        <span class="status-bar__text">Partie prête</span>
+                        <span class="status-bar__text">À votre tour</span>
+                        <span class="status-bar__detail" hidden></span>
                     </p>
                 </div>
 
-                <!-- Historique des coups (rempli en phase 5, notation française longue) -->
+                <!-- Historique des coups en notation française longue (js/ui/panels.js) -->
                 <section class="panel panel--history" aria-labelledby="history-title">
                     <h2 class="panel__title" id="history-title">Historique des coups</h2>
                     <ol class="history-list" id="history-list"></ol>

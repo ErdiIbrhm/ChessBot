@@ -3,10 +3,10 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 4 (déplacements et règles).** Le joueur sélectionne ses pièces, voit les coups
-> légaux et joue à la souris ou au clavier ; toutes les règles (roque, prise en passant, promotion avec choix,
-> échec) sont appliquées par Chess.js. Le robot (Stockfish) n'est pas encore branché : après le coup du
-> joueur, la partie attend le « tour du robot ». Historique, captures, IA et pause viendront ensuite.
+> **État actuel : phase 5 (historique, captures, statut).** Le joueur joue à la souris ou au clavier avec
+> toutes les règles appliquées par Chess.js ; l'historique (notation française longue), les pièces capturées,
+> l'avantage matériel et la barre de statut se mettent à jour après chaque coup. Le robot (Stockfish) n'est
+> pas encore branché : après le coup du joueur, la partie attend le « tour du robot » (phase 6).
 
 ## Technologies
 
@@ -80,6 +80,10 @@ ChessBot/
 │   ├── game/
 │   │   ├── game.js       Partie en cours (Chess.js) : tour, coups légaux, coups, échec, fins de partie
 │   │   ├── selection.js  Action à effectuer lors d'un clic sur une case
+│   │   ├── notation.js   Notation française longue (Cg1-f3, O-O, e7-e8=D)
+│   │   ├── history.js    Historique par tour (numéro, Blancs, Noirs)
+│   │   ├── material.js   Pièces capturées et avantage matériel
+│   │   ├── status.js     Texte et état de la barre de statut
 │   │   ├── squares.js    Cases a1–h8, couleurs, ordre d'affichage selon l'orientation
 │   │   ├── position.js   Liste des pièces d'une position (Chess.js)
 │   │   └── result.js     Résultat affiché en fin de partie
@@ -88,6 +92,7 @@ ChessBot/
 │       ├── views.js      Lecture / affichage du contenu des écrans
 │       ├── board.js      Rendu de l'échiquier (cases, coordonnées, pièces SVG)
 │       ├── boardController.js  Clics / clavier sur l'échiquier, coups, surbrillances
+│       ├── panels.js     Historique, pièces capturées, avantage matériel, statut
 │       └── promotion.js  Choix de la pièce de promotion
 ├── vendor/               Bibliothèques tierces embarquées (hors ligne)
 │   ├── chess.js/
@@ -98,7 +103,7 @@ ChessBot/
 ├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md … rapport-phase-4.md
+    ├── rapport-phase-1.md … rapport-phase-5.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```

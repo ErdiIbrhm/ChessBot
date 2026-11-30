@@ -13,6 +13,7 @@ import { showScreen } from './ui/screens.js';
 import { fillConfigForm, readConfigForm, renderGameHeader, renderResult } from './ui/views.js';
 import { renderBoard } from './ui/board.js';
 import { createBoardController } from './ui/boardController.js';
+import { renderGamePanels } from './ui/panels.js';
 import { ChessGame } from './game/game.js';
 import { checkRules, checkEngine } from './diagnostics.js';
 
@@ -21,8 +22,8 @@ const abandonDialog = document.getElementById('dialog-abandon');
 const boardElement = document.getElementById('board');
 const boardController = createBoardController({
     board: boardElement,
-    status: document.getElementById('game-status'),
     promotionDialog: document.getElementById('dialog-promotion'),
+    onUpdate: renderGamePanels, // historique, captures, avantage matériel, statut
 });
 
 /** Associe une action au clic sur l'élément d'identifiant donné. */

@@ -1,6 +1,7 @@
 /**
  * Relie l'échiquier affiché à la partie en cours : clics et clavier sur les cases,
- * sélection, coups, promotion, surbrillances et statut.
+ * sélection, coups, promotion et surbrillances. Après chaque changement de la partie,
+ * il prévient le reste de l'interface (option onUpdate : historique, captures, statut).
  *
  *   clic sur une case ─► resolveClick() (game/selection.js) ─► action
  *        select / deselect ─► surbrillances
@@ -14,22 +15,16 @@ import { resolveClick } from '../game/selection.js';
 import { renderPieces, setSquareState } from './board.js';
 import { askPromotion } from './promotion.js';
 
-/** Messages de fin de partie (le résultat complet sera affiché en phase 7). */
-const END_MESSAGES = {
-    checkmate: 'Échec et mat',
-    stalemate: 'Pat — match nul',
-    insufficient: 'Matériel insuffisant — match nul',
-    repetition: 'Répétition de position — match nul',
-    fifty: 'Règle des 50 coups — match nul',
-};
-
 /** Touches fléchées → déplacement dans l'ordre d'affichage des 64 cases. */
 const ARROW_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };
 
 /**
- * @param {{board: HTMLElement, status: HTMLElement, promotionDialog: HTMLDialogElement}} elements
+ * @param {object} options
+ * @param {HTMLElement} options.board élément .board
+ * @param {HTMLDialogElement} options.promotionDialog dialogue de promotion
+ * @param {(game: import('../game/game.js').ChessGame) => void} options.onUpdate appelé après chaque changement
  */
-export function createBoardController({ board, status, promotionDialog }) {
+export function createBoardController({ board, promotionDialog, onUpdate }) {
     /** @type {import('../game/game.js').ChessGame|null} */
     let game = null;
     let selected = null;
@@ -46,32 +41,13 @@ export function createBoardController({ board, status, promotionDialog }) {
         setSquareState(board, 'check', checked ? [checked] : []);
     }
 
-    /** Statut minimal (texte + état) ; la barre de statut complète est prévue en phase 5. */
-    function refreshStatus() {
-        const result = game.getStatus();
-        let state;
-        let text;
-        if (result.isOver) {
-            state = 'over';
-            text = `Partie terminée : ${END_MESSAGES[result.reason]}`;
-        } else if (game.isPlayerTurn()) {
-            state = 'player';
-            text = game.getCheckedKingSquare() ? 'Échec ! À votre tour' : 'À votre tour';
-        } else {
-            state = 'robot';
-            text = 'Tour du robot';
-        }
-        status.dataset.state = state;
-        status.querySelector('.status-bar__text').textContent = text;
-        board.dataset.turn = state;
-    }
-
-    /** Réaffiche tout après un coup (position, surbrillances, statut). */
+    /** Réaffiche tout après un coup : position, surbrillances, puis panneaux (onUpdate). */
     function refreshAll() {
         selected = null;
         renderPieces(board, game.getPieces());
         refreshHighlights();
-        refreshStatus();
+        board.dataset.turn = game.isPlayerTurn() ? 'player' : 'waiting'; // curseur « main » (board.css)
+        onUpdate(game);
     }
 
     async function handleSquare(square) {
