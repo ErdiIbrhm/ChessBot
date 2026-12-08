@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node tools/server.js 8080",
     "test": "node --test \"tests/**/*.test.js\"",
-    "test:browser": "node tests/browser/navigation.mjs"
+    "test:browser": "node tests/browser/navigation.mjs",
+    "test:responsive": "node tests/browser/responsive.mjs",
+    "test:offline": "node tests/browser/offline.mjs",
+    "test:campaign": "node tests/browser/campaign.mjs"
   },
   "author": "Erdi Ibrahimi",
   "license": "UNLICENSED"

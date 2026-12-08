@@ -67,13 +67,41 @@ tous les écrans, contrôle des erreurs JavaScript et des requêtes réseau. Ajo
 (`npm run test:browser -- captures`) pour enregistrer des captures d'écran. Si le navigateur n'est pas
 trouvé, définir la variable d'environnement `CHROME_PATH`.
 
+Campagne de tests de la phase 8 (mêmes principes, vrai Stockfish dans le navigateur) :
+
+```bash
+npm run test:responsive
+```
+
+Mise en page mesurée à 7 dimensions (1920 × 1080 à 390 × 844) : échiquier visible, lisibilité, débordements,
+chevauchements.
+
+```bash
+npm run test:offline
+```
+
+Origine de toutes les requêtes, puis navigateur **sans accès Internet** (proxy inexistant et noms de domaine
+introuvables hors `localhost`) : rechargement et partie contre Stockfish.
+
+```bash
+npm run test:campaign
+```
+
+Les 4 promotions, nulles jusqu'à l'écran de résultat, parties contre Stockfish aux 3 niveaux (légalité et temps de
+chaque coup du robot).
+
+> **Projet placé dans WSL (`\\wsl.localhost\…`)** : `cmd.exe` ne peut pas travailler dans un chemin réseau ; `npm`
+> lancé depuis Windows y échoue (il cherche `package.json` dans `C:\Windows`). `lancer.bat` fonctionne grâce à `pushd`.
+> Pour les commandes npm, utiliser une copie du projet dans un dossier Windows (par ex. `C:\ChessBot`), ou installer
+> Node.js dans WSL. Les scripts de test peuvent aussi être lancés directement avec `node.exe` (sans npm).
+
 ## Structure du projet
 
 ```
 ChessBot/
 ├── index.html            Page unique (écrans de l'application)
 ├── lancer.bat            Lancement Windows en un double-clic
-├── package.json          Scripts npm (start, test, test:browser) — aucune dépendance
+├── package.json          Scripts npm (start, test, test:browser, test:responsive, test:offline, test:campaign) — aucune dépendance
 ├── css/
 │   ├── tokens.css        Couleurs, rayons, police relevés dans la maquette Figma
 │   ├── main.css          Styles communs, menu, configuration, fin, quitter, dialogue
@@ -112,10 +140,10 @@ ChessBot/
 │   ├── server.js         Serveur HTTP statique local
 │   ├── stockfish-node.cjs, node-engine.js  Le moteur dans Node (tests, calibration)
 │   └── calibrate-levels.mjs  Mesure des trois niveaux (→ docs/calibration-niveaux.md)
-├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
+├── tests/                Tests unitaires (node:test) et tests/browser/ (scénarios navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md … rapport-phase-7.md, calibration-niveaux.md
+    ├── rapport-phase-1.md … rapport-phase-8.md, calibration-niveaux.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```

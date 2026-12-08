@@ -38,7 +38,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 7)
+### Existant (après la phase 8)
 
 | Fichier | Rôle |
 | --- | --- |
@@ -73,6 +73,8 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `assets/pieces/cburnett/` | 12 pièces SVG et leur licence (voir §7.3) |
 | `tests/*.test.js` | Tests unitaires (`npm test`) |
 | `tests/browser/navigation.mjs` | Scénario de bout en bout dans Chrome headless (`npm run test:browser`) |
+| `tests/browser/harness.mjs` | Socle commun des scénarios de la phase 8 (serveur, navigateur, DevTools, Workers) |
+| `tests/browser/responsive.mjs`, `offline.mjs`, `campaign.mjs` | Phase 8 : 7 dimensions d'écran, hors ligne réel, cas complémentaires |
 
 `state.js`, `config.js` et les modules de `game/` n'utilisent pas le DOM : ils sont testés directement avec Node.
 Les modules `ui/` sont les seuls à manipuler la page.
