@@ -52,7 +52,26 @@ export function renderResult(result) {
     card.dataset.outcome = result.outcome;
     document.getElementById('result-icon').textContent = outcome.icon;
     document.getElementById('result-title').textContent = outcome.title;
+    document.getElementById('result-winner').textContent = result.winnerLine;
     document.getElementById('result-reason').textContent = result.reason;
     document.getElementById('result-score').textContent = result.score;
     document.getElementById('result-level').textContent = result.levelLine;
+}
+
+/**
+ * Boutons de l'en-tête et voile de pause, selon l'état de la partie (phase 7).
+ * - Pause ↔ Reprendre (aria-pressed), désactivé quand la partie est terminée ;
+ * - Abandonner désactivé quand la partie est terminée ;
+ * - voile « Partie en pause » sur l'échiquier.
+ * @param {import('../game/game.js').ChessGame} game
+ */
+export function renderGameControls(game) {
+    const paused = game.isPaused();
+    const over = game.getStatus().isOver;
+    const pauseButton = document.getElementById('btn-pause');
+    pauseButton.textContent = paused ? 'Reprendre' : 'Pause';
+    pauseButton.setAttribute('aria-pressed', String(paused));
+    pauseButton.disabled = over;
+    document.getElementById('btn-abandon').disabled = over;
+    document.getElementById('pause-overlay').hidden = !paused;
 }

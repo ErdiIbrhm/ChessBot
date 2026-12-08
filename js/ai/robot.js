@@ -8,8 +8,10 @@
  * - la position (FEN) est comparée avant/après la recherche : un résultat calculé pour une autre
  *   position est ignoré ;
  * - le coup proposé doit figurer dans les coups légaux de Chess.js, sinon il est refusé ;
- * - jamais deux recherches en même temps, jamais de recherche si ce n'est pas le tour du robot
- *   ou si la partie est terminée.
+ * - jamais deux recherches en même temps, jamais de recherche si ce n'est pas le tour du robot,
+ *   si la partie est en pause ou si elle est terminée ;
+ * - pause pendant la réflexion : cancel() invalide la recherche ; à la reprise, update() en relance une
+ *   nouvelle sur la même position (même niveau, temps complet).
  */
 import { DIFFICULTIES, ENGINE_GIVE_UP_AFTER_MS, ENGINE_STOP_AFTER_MS } from '../config.js';
 
@@ -50,9 +52,9 @@ export function createRobot({ getEngine, playMove, onChange, random = Math.rando
         onChange();
     }
 
-    /** Le robot doit-il jouer maintenant ? */
+    /** Le robot doit-il jouer maintenant ? Jamais en pause ni après la fin de la partie (mat, nulle, abandon). */
     function shouldPlay() {
-        return enabled && game !== null && !thinking
+        return enabled && game !== null && !thinking && !game.isPaused()
             && game.turn === game.robotColor && !game.getStatus().isOver;
     }
 
@@ -138,7 +140,7 @@ export function createRobot({ getEngine, playMove, onChange, random = Math.rando
             if (shouldPlay()) think();
         },
 
-        /** Abandon, retour au menu… : plus aucun coup ne sera joué pour la partie en cours. */
+        /** Pause, abandon, retour au menu… : la recherche en cours est annulée et son résultat sera ignoré. */
         cancel() {
             generation += 1;
             if (thinking) {

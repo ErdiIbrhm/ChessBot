@@ -22,8 +22,8 @@ export const PROMOTION_PIECES = Object.freeze(['q', 'r', 'b', 'n']);
 /**
  * @typedef {object} GameStatus
  * @property {boolean} isOver
- * @property {'checkmate'|'stalemate'|'insufficient'|'repetition'|'fifty'|null} reason
- * @property {'w'|'b'|null} winner  couleur gagnante (mat uniquement)
+ * @property {'checkmate'|'stalemate'|'insufficient'|'repetition'|'fifty'|'resignation'|null} reason
+ * @property {'w'|'b'|null} winner  couleur gagnante (mat ou abandon), null pour une nulle
  */
 
 export class ChessGame {
@@ -34,6 +34,10 @@ export class ChessGame {
     constructor({ playerColor, fen }) {
         this.playerColor = playerColor;
         this.chess = fen ? new Chess(fen) : new Chess();
+        /** Partie en pause : aucun coup accepté, ni du joueur ni du robot (phase 7). */
+        this.paused = false;
+        /** Le joueur a abandonné : la partie est terminée (phase 7). */
+        this.resigned = false;
     }
 
     /** Couleur au trait ('w' ou 'b'). */
@@ -45,9 +49,35 @@ export class ChessGame {
         return this.playerColor === 'w' ? 'b' : 'w';
     }
 
-    /** Le joueur humain peut-il jouer maintenant ? */
+    /** Le joueur humain peut-il jouer maintenant ? (pas en pause, partie non terminée) */
     isPlayerTurn() {
-        return this.turn === this.playerColor && !this.chess.isGameOver();
+        return this.turn === this.playerColor && !this.paused && !this.getStatus().isOver;
+    }
+
+    /* ---------- Pause, reprise, abandon (phase 7) ---------- */
+
+    isPaused() {
+        return this.paused;
+    }
+
+    /** Met la partie en pause. Refusé si elle est déjà terminée. @returns {boolean} */
+    pause() {
+        if (this.getStatus().isOver) return false;
+        this.paused = true;
+        return true;
+    }
+
+    /** Reprend la partie exactement dans le même état. */
+    resume() {
+        this.paused = false;
+    }
+
+    /** Abandon du joueur : la partie se termine, le robot gagne. Refusé si elle est déjà terminée. */
+    resign() {
+        if (this.getStatus().isOver) return false;
+        this.resigned = true;
+        this.paused = false;
+        return true;
     }
 
     /** Pièces actuellement sur l'échiquier (pour l'affichage). */
@@ -88,6 +118,10 @@ export class ChessGame {
      * @returns {import('../../vendor/chess.js/chess.js').Move|null} le coup joué, ou null s'il est illégal
      */
     play(move) {
+        // Partie en pause ou terminée (mat, nulle, abandon) : aucun coup, quel qu'en soit l'auteur.
+        if (this.paused || this.getStatus().isOver) {
+            return null;
+        }
         try {
             return this.chess.move(move);
         } catch {
@@ -122,10 +156,11 @@ export class ChessGame {
     }
 
     /**
-     * Fin de partie détectée par Chess.js (l'affichage complet viendra en phase 7).
+     * Fin de partie : abandon du joueur, ou fin détectée par Chess.js (mat, pat, nulles).
      * @returns {GameStatus}
      */
     getStatus() {
+        if (this.resigned) return { isOver: true, reason: 'resignation', winner: this.robotColor };
         const c = this.chess;
         if (c.isCheckmate()) return { isOver: true, reason: 'checkmate', winner: this.turn === 'w' ? 'b' : 'w' };
         if (c.isStalemate()) return { isOver: true, reason: 'stalemate', winner: null };

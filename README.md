@@ -3,10 +3,10 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 6 (robot Stockfish).** On joue une vraie partie contre le robot : Stockfish 19 tourne
-> dans un Web Worker, répond automatiquement (en moins de 5 s), joue le premier coup si le joueur a les Noirs,
-> et propose trois niveaux réellement différents (Facile, Moyen, Difficile). Règles, historique, captures,
-> avantage matériel et statut sont synchronisés. Pause et écran de résultat complet : phase 7.
+> **État actuel : phase 7 (pause et fins de partie).** On joue une partie complète contre le robot Stockfish
+> (Web Worker, trois niveaux, moins de 5 s par coup), avec pause / reprise, abandon confirmé, et un écran de
+> résultat pour chaque fin de partie (victoire, défaite, match nul, abandon) avec « Recommencer » et « Menu
+> principal ». Tout fonctionne hors ligne.
 
 ## Technologies
 
@@ -115,7 +115,7 @@ ChessBot/
 ├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md … rapport-phase-6.md, calibration-niveaux.md
+    ├── rapport-phase-1.md … rapport-phase-7.md, calibration-niveaux.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```

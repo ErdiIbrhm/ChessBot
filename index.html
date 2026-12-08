@@ -91,9 +91,9 @@
                     <p class="pill" id="game-info">Vous : Blancs · Niveau : Moyen</p>
                 </div>
                 <div class="game-header__actions">
-                    <!-- La pause sera fonctionnelle en phase 7. -->
-                    <button type="button" class="btn btn--secondary btn--small" id="btn-pause" disabled
-                            title="Disponible dans une prochaine version">Pause</button>
+                    <!-- Pause / Reprendre (phase 7) : le texte et aria-pressed changent selon l'état. -->
+                    <button type="button" class="btn btn--secondary btn--small" id="btn-pause"
+                            aria-pressed="false">Pause</button>
                     <button type="button" class="btn btn--danger btn--small" id="btn-abandon">Abandonner</button>
                 </div>
             </header>
@@ -115,7 +115,14 @@
 
                 <!-- Échiquier : 64 cases générées par js/ui/board.js ; barre de statut (js/ui/panels.js) -->
                 <div class="game-layout__center">
-                    <div class="board" id="board" role="grid" aria-label="Échiquier"></div>
+                    <div class="board-wrap">
+                        <div class="board" id="board" role="grid" aria-label="Échiquier"></div>
+                        <!-- Voile de pause (phase 7) : masque l'échiquier et bloque les clics. -->
+                        <div class="pause-overlay" id="pause-overlay" hidden>
+                            <p class="pause-overlay__title">Partie en pause</p>
+                            <button type="button" class="btn btn--primary" id="btn-resume">Reprendre</button>
+                        </div>
+                    </div>
                     <p class="status-bar" id="game-status" role="status" data-state="player" data-check="false">
                         <span class="status-bar__light" aria-hidden="true"></span>
                         <span class="status-bar__text">À votre tour</span>
@@ -177,6 +184,7 @@
                 <p class="section-label section-label--wide">Partie terminée</p>
                 <span class="result-card__icon" id="result-icon" aria-hidden="true">♛</span>
                 <h1 class="result-card__title" id="result-title" tabindex="-1" data-screen-focus>VICTOIRE</h1>
+                <p class="result-card__winner" id="result-winner">Vous avez battu le robot</p>
                 <dl class="result-details">
                     <div class="result-details__row"><dt>Raison</dt><dd id="result-reason">—</dd></div>
                     <div class="result-details__row"><dt>Résultat</dt><dd id="result-score">—</dd></div>

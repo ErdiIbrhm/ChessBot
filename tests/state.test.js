@@ -1,11 +1,20 @@
 /**
  * Tests de l'état de configuration (js/state.js) et du résultat d'abandon (js/game/result.js).
+ * (Les autres fins de partie sont testées dans tests/result.test.js.)
  * Ces modules ne dépendent pas du DOM : ils sont testés directement avec Node.
  */
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSettings, setSettings, resetSettings, describeSettings } from '../js/state.js';
-import { createAbandonResult, describeLevel } from '../js/game/result.js';
+import { createResult, describeLevel } from '../js/game/result.js';
+import { ChessGame } from '../js/game/game.js';
+
+/** Partie dans laquelle le joueur abandonne aussitôt. */
+function resignedGame(playerColor) {
+    const game = new ChessGame({ playerColor });
+    game.resign();
+    return game;
+}
 
 beforeEach(() => resetSettings());
 
@@ -41,16 +50,18 @@ test('texte de la pastille de l\'écran Partie', () => {
 });
 
 test('abandon avec les Blancs : défaite, résultat 0 – 1', () => {
-    assert.deepEqual(createAbandonResult({ playerColor: 'w', difficulty: 'medium' }), {
+    assert.deepEqual(createResult(resignedGame('w'), { playerColor: 'w', difficulty: 'medium' }), {
         outcome: 'defeat',
+        reasonCode: 'resignation',
         reason: 'Abandon du joueur',
+        winnerLine: 'Le robot a gagné',
         score: '0 – 1',
         levelLine: 'Moyen · vous jouiez les Blancs',
     });
 });
 
 test('abandon avec les Noirs : défaite, résultat 1 – 0', () => {
-    const result = createAbandonResult({ playerColor: 'b', difficulty: 'hard' });
+    const result = createResult(resignedGame('b'), { playerColor: 'b', difficulty: 'hard' });
     assert.equal(result.outcome, 'defeat');
     assert.equal(result.score, '1 – 0');
     assert.equal(result.levelLine, 'Difficile · vous jouiez les Noirs');

@@ -148,6 +148,14 @@ export function createBoardController({ board, promotionDialog, onUpdate }) {
             return Boolean(played);
         },
 
+        /**
+         * Réaffiche tout après un changement d'état sans coup (pause, reprise) : la sélection est
+         * effacée et onUpdate est rappelé (panneaux, robot).
+         */
+        refresh() {
+            if (game) refreshAll();
+        },
+
         /** Partie affichée (lecture seule pour le reste de l'application). */
         getGame() {
             return game;

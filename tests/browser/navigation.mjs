@@ -271,7 +271,8 @@ async function run({ send, events }) {
     check('Commencer ouvre l\'écran Partie', (await visibleScreens()) === 'game');
     check('pastille d\'en-tête : « Vous : Noirs · Niveau : Difficile »',
         (await evaluate("document.getElementById('game-info').textContent")) === 'Vous : Noirs · Niveau : Difficile');
-    check('bouton Pause désactivé (phase 7)', await evaluate("document.getElementById('btn-pause').disabled"));
+    check('bouton Pause actif, libellé « Pause »', !(await evaluate("document.getElementById('btn-pause').disabled"))
+        && (await evaluate("document.getElementById('btn-pause').textContent")) === 'Pause');
     check('zones prévues présentes (échiquier, captures, historique, statut)', await evaluate(
         "['board','captured-by-robot','captured-by-player','history-list','game-status'].every(id => document.getElementById(id))"));
     const layout = await evaluate(`({
@@ -577,8 +578,8 @@ async function run({ send, events }) {
     await screenshot('4e-echec-et-mat');
 
     console.log('\nJeu — joueur Noirs (échiquier retourné)');
-    await click('#btn-abandon');
-    await click('#btn-abandon-confirm');
+    // Partie terminée par le mat ci-dessus : l'écran de résultat s'affiche (phase 7), puis « Menu principal ».
+    await waitFor(async () => (await visibleScreens()) === 'end', 4000).catch(() => {});
     await click('#btn-end-menu');
     await click('#btn-new-game');
     await click(choice('playerColor', 'b'));
@@ -765,6 +766,144 @@ async function run({ send, events }) {
     check('nouvelle partie après la panne : moteur recréé, coup de nouveau calculé par Stockfish',
         (await robotInfo()).last?.source === 'bestmove' && (await statusDetail()) === '');
 
+    await backToConfig('w', 'hard');
+
+    console.log('\nPause, reprise et fins de partie (phase 7) — vrai Stockfish');
+    const pauseLabel = () => evaluate("document.getElementById('btn-pause').textContent");
+    const overlayShown = () => evaluate("!document.getElementById('pause-overlay').hidden");
+    const disabled = (id) => evaluate(`document.getElementById('${id}').disabled`);
+    const resultText = () => evaluate(`['result-title', 'result-winner', 'result-reason', 'result-score', 'result-level']
+        .map((id) => document.getElementById(id).textContent).join('|')`);
+    const waitEnd = () => waitFor(async () => (await visibleScreens()) === 'end', 5000).catch(() => false);
+    const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+    const currentFen = () => evaluate('window.chessbotTest.fen()');
+
+    // 1–6 : pause au tour du joueur, tentative de coup, reprise
+    await backToConfig('w', 'medium');
+    await click('#btn-config-start');
+    await waitForPieces();
+    await click('#btn-pause');
+    check('Pause : « Partie en pause », voile affiché, bouton « Reprendre » (aria-pressed)', (await statusText()) === 'Partie en pause'
+        && (await overlayShown()) && (await pauseLabel()) === 'Reprendre'
+        && (await evaluate("document.getElementById('btn-pause').getAttribute('aria-pressed')")) === 'true');
+    await screenshot('7a-pause');
+    // Cases du bord (a2 → a3) : le centre de l'échiquier est occupé par le bouton « Reprendre » du voile.
+    await clickSquare('a2');
+    await clickSquare('a3');
+    check('en pause : impossible de déplacer une pièce (a2 → a3 refusé), toujours en pause', (await pieceOn('a2')) === 'wp'
+        && (await pieceOn('a3')) === null && (await squaresWith('square--selected')) === '' && (await historyText()) === ''
+        && (await statusText()) === 'Partie en pause');
+    await click('#btn-pause');
+    check('Reprendre : « À votre tour », voile masqué, bouton « Pause »', (await statusText()) === 'À votre tour'
+        && !(await overlayShown()) && (await pauseLabel()) === 'Pause');
+    await playerMove('e2e4');
+    await waitRobotDone();
+    check('après la reprise, la partie continue normalement (coup du joueur puis réponse du robot)',
+        /^1\.\|e2-e4\|\S+$/.test(await historyText()), await historyText());
+
+    // 7–9 : pause pendant la réflexion de Stockfish (niveau Difficile, 3 s)
+    await backToConfig('w', 'hard');
+    await click('#btn-config-start');
+    await waitForPieces();
+    await playerMove('e2e4');
+    check('niveau Difficile : Stockfish réfléchit après 1.e4', await isThinking());
+    await click('#btn-pause');
+    check('pause pendant la réflexion : recherche annulée, « Partie en pause »', !(await isThinking())
+        && (await statusText()) === 'Partie en pause');
+    const fenAtPause = await currentFen();
+    await sleepMs(4000);
+    check('pendant 4 s de pause : le robot ne joue pas (position et historique inchangés)',
+        (await currentFen()) === fenAtPause && (await historyText()) === '1.|e2-e4|' && !(await isThinking()));
+    await click('#btn-resume'); // bouton « Reprendre » du voile
+    check('reprise : le robot relance sa réflexion (« Le robot réfléchit… »)', (await statusText()) === 'Le robot réfléchit…'
+        && (await isThinking()));
+    await waitRobotDone();
+    let info7 = await robotInfo();
+    check('reprise : le robot répond par un seul coup Stockfish (pas de double coup)',
+        /^1\.\|e2-e4\|\S+$/.test(await historyText()) && info7.last?.source === 'bestmove'
+        && (await currentFen()).split(' ')[1] === 'w', await historyText());
+    check('échiquier identique à l\'état Chess.js après pause et reprise', await displayMatchesChessJs());
+
+    // 10 : abandon puis annulation
+    await click('#btn-abandon');
+    await click('#btn-abandon-cancel');
+    check('abandon annulé : la partie continue (écran Partie, « À votre tour »)', (await visibleScreens()) === 'game'
+        && (await statusText()) === 'À votre tour');
+
+    // 11–12 : abandon confirmé pendant que Stockfish réfléchit
+    await playerMove('d2d4');
+    check('Stockfish réfléchit avant l\'abandon', await isThinking());
+    await click('#btn-abandon');
+    await click('#btn-abandon-confirm');
+    const fenAtResign = await currentFen();
+    check('abandon confirmé : écran de résultat « DÉFAITE | Le robot a gagné | Abandon du joueur | 0 – 1 »',
+        (await visibleScreens()) === 'end'
+        && (await resultText()) === 'DÉFAITE|Le robot a gagné|Abandon du joueur|0 – 1|Difficile · vous jouiez les Blancs',
+        await resultText());
+    await screenshot('7b-resultat-abandon');
+    await sleepMs(3500);
+    check('après l\'abandon : aucun coup tardif du robot', (await currentFen()) === fenAtResign);
+
+    // 16 : recommencer avec les mêmes paramètres
+    await click('#btn-restart');
+    await waitForPieces();
+    check('Recommencer : nouvelle partie propre (position initiale, historique, captures, statut, pause)',
+        (await currentFen()) === START_FEN && (await historyText()) === '' && (await capturedOn('captured-by-player')) === ''
+        && (await capturedOn('captured-by-robot')) === '' && (await textOf('advantage-player')) === 'Avantage matériel : égalité'
+        && (await statusText()) === 'À votre tour' && (await pauseLabel()) === 'Pause' && !(await overlayShown())
+        && !(await disabled('btn-pause')) && !(await disabled('btn-abandon')) && (await squaresWith('square--last-move')) === '');
+    check('Recommencer : mêmes paramètres (« Vous : Blancs · Niveau : Difficile »)',
+        (await evaluate("document.getElementById('game-info').textContent")) === 'Vous : Blancs · Niveau : Difficile');
+
+    // 13 : mat donné par le robot
+    await startFromFen('r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1');
+    await waitRobotDone();
+    check('partie terminée : boutons Pause et Abandonner désactivés', (await disabled('btn-pause')) && (await disabled('btn-abandon')));
+    check('l\'échiquier final reste visible avant l\'écran de résultat', (await visibleScreens()) === 'game');
+    await waitEnd();
+    check('mat du robot : « DÉFAITE | Le robot a gagné | Échec et mat | 0 – 1 »',
+        (await resultText()) === 'DÉFAITE|Le robot a gagné|Échec et mat|0 – 1|Difficile · vous jouiez les Blancs', await resultText());
+    await screenshot('7c-defaite-mat');
+
+    // 14 : mat donné par le joueur
+    await startFromFen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1');
+    await playerMove('d1d8');
+    await waitEnd();
+    check('mat du joueur : « VICTOIRE | Vous avez battu le robot | Échec et mat | 1 – 0 »',
+        (await resultText()) === 'VICTOIRE|Vous avez battu le robot|Échec et mat|1 – 0|Difficile · vous jouiez les Blancs',
+        await resultText());
+    check('après le mat du joueur : aucune recherche du robot', !(await isThinking()));
+    await screenshot('7d-victoire');
+
+    // 15 : matchs nuls
+    await startFromFen('7k/8/5QK1/8/8/8/8/8 w - - 0 1');
+    await playerMove('f6f7');
+    await waitEnd();
+    check('pat : « MATCH NUL | Aucun gagnant | Pat | ½ – ½ »',
+        (await resultText()) === 'MATCH NUL|Aucun gagnant|Pat|½ – ½|Difficile · vous jouiez les Blancs', await resultText());
+    await screenshot('7e-match-nul');
+    await startFromFen('4k3/8/8/8/8/8/8/R3K3 w - - 99 80');
+    await playerMove('a1a2');
+    await waitEnd();
+    check('règle des 50 coups : « MATCH NUL », raison « Règle des 50 coups »', (await resultText()).startsWith('MATCH NUL|Aucun gagnant|Règle des 50 coups|½ – ½'));
+
+    // 17 : retour au menu principal
+    await click('#btn-end-menu');
+    check('« Menu principal » depuis l\'écran de résultat', (await visibleScreens()) === 'menu');
+
+    // Pause sur écran réduit (capture)
+    await setViewport(1024, 768);
+    await backToConfig('w', 'medium');
+    await click('#btn-config-start');
+    await waitForPieces();
+    await click('#btn-pause');
+    check('1024 × 768 : voile de pause aligné sur l\'échiquier', await evaluate(`(() => {
+        const o = document.getElementById('pause-overlay').getBoundingClientRect();
+        const b = document.getElementById('board').getBoundingClientRect();
+        return Math.abs(o.width - b.width) < 1 && Math.abs(o.top - b.top) < 1; })()`));
+    await screenshot('7f-pause-1024');
+    await click('#btn-pause');
+    await setViewport(1280, 800);
     await backToConfig('w', 'hard');
 
     console.log('\nAffichage réduit (1024 × 768)');

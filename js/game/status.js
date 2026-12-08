@@ -11,17 +11,19 @@ const END_TEXTS = {
     insufficient: 'nulle par matériel insuffisant',
     repetition: 'nulle par répétition de position',
     fifty: 'nulle par la règle des 50 coups',
+    resignation: 'abandon du joueur',
 };
 
 /** Précisions affichées à côté du texte principal. */
 export const STATUS_DETAILS = Object.freeze({
     robotDisabled: 'robot désactivé (mode test)',
+    paused: 'cliquez sur « Reprendre » pour continuer',
     engineFallback: 'moteur indisponible, coup de secours joué',
 });
 
 /**
  * @typedef {object} StatusInfo
- * @property {'player'|'robot'|'over'} state  qui doit jouer (ou partie terminée)
+ * @property {'player'|'robot'|'paused'|'over'} state  qui doit jouer (ou partie en pause / terminée)
  * @property {boolean} thinking                le robot calcule son coup
  * @property {boolean} check                   le roi au trait est en échec (ou mat)
  * @property {string} text                     texte principal
@@ -44,6 +46,10 @@ export function getStatusInfo(game, robot = {}) {
             ? `Échec et mat — les ${COLOR_NAMES[status.winner]} gagnent`
             : `Partie terminée : ${END_TEXTS[status.reason]}`;
         return { state: 'over', thinking: false, check, text, detail: '' };
+    }
+
+    if (game.isPaused()) {
+        return { state: 'paused', thinking: false, check, text: 'Partie en pause', detail: STATUS_DETAILS.paused };
     }
 
     const errorDetail = engineError ? STATUS_DETAILS.engineFallback : '';

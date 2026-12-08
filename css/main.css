@@ -345,6 +345,14 @@ fieldset {
 }
 
 /* Couleur du titre selon l'issue (la maquette ne montre que la victoire). */
+/* Gagnant (phase 7) : complète le titre, en texte secondaire */
+.result-card__winner {
+    margin-top: -8px;
+    color: var(--color-text-muted);
+    font-size: 16px;
+    text-align: center;
+}
+
 .result-card[data-outcome="defeat"] .result-card__icon,
 .result-card[data-outcome="defeat"] .result-card__title {
     color: var(--color-danger);

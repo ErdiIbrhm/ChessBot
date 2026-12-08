@@ -215,3 +215,66 @@ describe('Vérification du coup et pannes', () => {
         assert.equal(robot.getInfo().thinking, false);
     });
 });
+
+describe('Pause, reprise, abandon et redémarrage (phase 7)', () => {
+    test('pause pendant la réflexion : le coup trouvé n\'est pas joué ; reprise : une nouvelle recherche, un seul coup', async () => {
+        const { robot, played, game, fake } = setup({ worker: { bestmove: 'e2e4', goDelayMs: 60 } });
+        robot.update();
+        assert.equal(robot.getInfo().thinking, true);
+        game.pause();      // comme main.js : pause de la partie…
+        robot.cancel();    // …et annulation de la recherche
+        await sleep(150);
+        assert.equal(played.length, 0, 'aucun coup pendant la pause');
+        assert.equal(robot.getInfo().thinking, false);
+        robot.update();    // un update pendant la pause ne relance rien
+        await sleep(30);
+        assert.equal(fake.sent.filter((l) => l.startsWith('go')).length, 1, 'pas de recherche pendant la pause');
+        game.resume();
+        robot.update();    // reprise : c'est toujours au robot
+        await sleep(150);
+        assert.equal(fake.sent.filter((l) => l.startsWith('go')).length, 2, 'recherche relancée à la reprise');
+        assert.equal(played.length, 1, 'un seul coup, pas de double coup');
+        assert.equal(game.chess.history().length, 1);
+    });
+
+    test('pause au tour du joueur : la reprise ne déclenche aucune recherche', async () => {
+        const { robot, game, fake } = setup({ playerColor: 'w' });
+        game.pause();
+        robot.update();
+        game.resume();
+        robot.update();
+        await sleep(40);
+        assert.equal(fake.sent.some((l) => l.startsWith('go')), false);
+    });
+
+    test('abandon (resign) : aucune recherche ensuite, même si update() est appelé', async () => {
+        const { robot, game, fake, played } = setup();
+        game.resign();
+        robot.update();
+        await sleep(40);
+        assert.equal(fake.sent.some((l) => l.startsWith('go')), false);
+        assert.equal(played.length, 0);
+    });
+
+    test('après le mat donné par le robot : aucune recherche inutile', async () => {
+        // Robot Noirs : Ta8-a1# termine la partie.
+        const { robot, fake, game } = setup({ playerColor: 'w', fen: 'r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', worker: { bestmove: 'a8a1' } });
+        robot.update();
+        await sleep(80);
+        assert.equal(game.getStatus().reason, 'checkmate');
+        robot.update();
+        await sleep(40);
+        assert.equal(fake.sent.filter((l) => l.startsWith('go')).length, 1, 'une seule recherche : celle du coup de mat');
+    });
+
+    test('redémarrage : start() efface l\'état du robot (réflexion, dernier coup)', async () => {
+        const { robot } = setup({ worker: { bestmove: 'e2e4' } });
+        robot.update();
+        await sleep(60);
+        assert.ok(robot.getInfo().last);
+        robot.start(new ChessGame({ playerColor: 'w' }), 'hard');
+        assert.equal(robot.getInfo().last, null);
+        assert.equal(robot.getInfo().thinking, false);
+        assert.deepEqual(robot.getInfo().level, { skillLevel: 20, movetime: 3000 });
+    });
+});

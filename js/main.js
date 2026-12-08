@@ -8,16 +8,21 @@
  *     └──Quitter──► Au revoir    └──► Menu        Fin ──Recommencer──► Partie / ──Menu principal──► Menu
  *
  * Boucle de jeu : coup (joueur ou robot) → boardController.refreshAll() → onUpdate(partie)
- *   → panneaux réaffichés → robot.update() : si c'est au robot, il réfléchit puis joue.
+ *   → panneaux et boutons réaffichés → robot.update() : si c'est au robot, il réfléchit puis joue
+ *   → si la partie est terminée, écran de résultat après END_SCREEN_DELAY_MS.
+ *
+ * États d'une partie (une seule source de vérité : l'objet ChessGame) :
+ *   en cours ⇄ en pause (Pause / Reprendre)   en cours → terminée (mat, nulle) ou abandonnée
+ *   En pause ou terminée : aucun coup accepté (ChessGame.play), robot à l'arrêt (robot.shouldPlay).
  */
-import { APP_VERSION, ENGINE_PATH } from './config.js';
+import { APP_VERSION, END_SCREEN_DELAY_MS, ENGINE_PATH } from './config.js';
 import { getSettings, setSettings } from './state.js';
-import { createAbandonResult } from './game/result.js';
+import { createResult } from './game/result.js';
 import { ChessGame } from './game/game.js';
 import { EngineClient } from './ai/engine.js';
 import { createRobot } from './ai/robot.js';
 import { showScreen } from './ui/screens.js';
-import { fillConfigForm, readConfigForm, renderGameHeader, renderResult } from './ui/views.js';
+import { fillConfigForm, readConfigForm, renderGameControls, renderGameHeader, renderResult } from './ui/views.js';
 import { renderBoard } from './ui/board.js';
 import { createBoardController } from './ui/boardController.js';
 import { renderGamePanels } from './ui/panels.js';
@@ -58,9 +63,55 @@ const boardController = createBoardController({
     promotionDialog: document.getElementById('dialog-promotion'),
     onUpdate: (game) => {
         renderGamePanels(game, robot.getInfo()); // historique, captures, avantage matériel, statut
-        robot.update();                          // le robot joue si c'est son tour
+        renderGameControls(game);                // Pause / Reprendre, Abandonner, voile de pause
+        robot.update();                          // le robot joue si c'est son tour (pas en pause)
+        if (game.getStatus().isOver) scheduleEndScreen(game);
     },
 });
+
+/* ---------- Fin de partie ---------- */
+
+let currentSettings = null; // paramètres de la partie en cours (pour l'écran de résultat)
+let endTimer = null;
+let endScheduledFor = null; // partie dont l'écran de résultat est déjà prévu (jamais deux fois)
+
+/** Affiche le résultat de la partie terminée, après un court délai (sauf si une autre partie a commencé). */
+function scheduleEndScreen(game) {
+    if (endScheduledFor === game) return;
+    endScheduledFor = game;
+    endTimer = setTimeout(() => {
+        if (boardController.getGame() === game) showResult(game);
+    }, END_SCREEN_DELAY_MS);
+}
+
+function showResult(game) {
+    renderResult(createResult(game, currentSettings));
+    showScreen('end');
+}
+
+function cancelEndScreen() {
+    clearTimeout(endTimer);
+    endTimer = null;
+    endScheduledFor = null;
+}
+
+/* ---------- Pause / reprise ---------- */
+
+/**
+ * Pause : la recherche du robot est annulée (son résultat éventuel sera ignoré).
+ * Reprise : même position ; si c'est au robot, il relance une recherche (via onUpdate → robot.update()).
+ */
+function togglePause() {
+    const game = boardController.getGame();
+    if (!game) return;
+    if (game.isPaused()) {
+        game.resume();
+    } else {
+        if (!game.pause()) return; // partie terminée : pas de pause
+        robot.cancel();
+    }
+    boardController.refresh(); // sélection effacée, panneaux, boutons, robot.update()
+}
 
 function refreshPanels() {
     const game = boardController.getGame();
@@ -88,6 +139,8 @@ function openConfig() {
 function startGame(fen) {
     const settings = getSettings();
     const game = new ChessGame({ playerColor: settings.playerColor, fen });
+    currentSettings = settings;
+    cancelEndScreen(); // un écran de résultat prévu pour l'ancienne partie ne s'affichera pas
     ensureEngine();
     renderGameHeader(settings);
     renderBoard(boardElement, settings.playerColor);
@@ -112,14 +165,21 @@ function bindEvents() {
         startGame();
     });
 
+    // Partie : pause / reprise (bouton de l'en-tête ou bouton du voile)
+    onClick('btn-pause', togglePause);
+    onClick('btn-resume', togglePause);
+
     // Partie : confirmation d'abandon (dialogue natif <dialog>, Échap = Annuler)
     onClick('btn-abandon', () => abandonDialog.showModal());
     onClick('btn-abandon-cancel', () => abandonDialog.close());
     onClick('btn-abandon-confirm', () => {
-        robot.stop(); // aucun coup du robot après l'abandon, même si sa réflexion se termine
+        const game = boardController.getGame();
         abandonDialog.close();
-        renderResult(createAbandonResult(getSettings()));
-        showScreen('end');
+        if (!game?.resign()) return; // partie déjà terminée entre-temps : son résultat s'affiche
+        robot.stop();                // aucun coup du robot après l'abandon, même si sa réflexion se termine
+        cancelEndScreen();
+        endScheduledFor = game;
+        showResult(game);
     });
 
     // Fin de partie

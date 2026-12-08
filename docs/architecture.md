@@ -38,7 +38,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 6)
+### Existant (après la phase 7)
 
 | Fichier | Rôle |
 | --- | --- |
@@ -50,10 +50,10 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `js/main.js` | Point d'entrée : relie les boutons à la navigation, à l'état et au contrôleur de l'échiquier (voir §2.1, §2.3) |
 | `js/config.js` | Constantes partagées : version, moteur, temps max, couleurs, niveaux, paramètres par défaut |
 | `js/state.js` | Paramètres de la partie (couleur, difficulté) en mémoire, avec validation |
-| `js/game/result.js` | Construction du résultat de fin de partie (phase 2 : abandon uniquement) |
+| `js/game/result.js` | `createResult()` : résultat de toute fin de partie (mat, pat, nulles, abandon) du point de vue du joueur |
 | `js/game/squares.js` | Géométrie : noms de cases a1–h8, couleur des cases, ordre d'affichage et coordonnées selon l'orientation |
 | `js/game/position.js` | Liste des pièces d'une position à partir de Chess.js ; noms français des pièces |
-| `js/game/game.js` | Classe `ChessGame` : partie en cours (instance Chess.js), tour du joueur, coups légaux, coups, échec, fins de partie |
+| `js/game/game.js` | Classe `ChessGame` : partie en cours (instance Chess.js), tour du joueur, coups légaux, coups, échec, pause, abandon, fins de partie |
 | `js/game/selection.js` | `resolveClick()` : décide de l'action d'un clic (sélectionner, désélectionner, jouer, promouvoir, ignorer) |
 | `js/game/notation.js` | `formatMove()` : notation française longue d'un coup Chess.js |
 | `js/game/history.js` | `getHistoryRows()` : historique par tour depuis `chess.history({ verbose: true })` |
@@ -230,11 +230,30 @@ Les modules `ui/` sont les seuls à manipuler la page.
   partie jamais bloquée ; moteur recréé à la partie suivante. Une recherche terminée « annulée » sans que le robot
   l'ait demandé (génération inchangée) est traitée comme une panne, pas ignorée.
 
-### Prévu (phases suivantes) — à confirmer au fil du développement
+### 2.6 Pause, reprise et fins de partie (phase 7)
 
-| Fichier | Responsabilité | Phase |
-| --- | --- | --- |
-| `js/game/game.js`, `js/ai/robot.js` (suite) | Pause / reprise (arrêt et relance de la recherche), écran de résultat des fins de partie | 7 |
+```
+                Pause                                   mat, pat, nulle (Chess.js)
+   en cours ─────────────► en pause          en cours ───────────────────────────► terminée
+      ▲      Reprendre        │                  │  Abandonner (confirmé)                │ 1,5 s
+      └───────────────────────┘                  └──────────────────────► abandonnée ──┴──► écran de résultat
+```
+
+- **Une seule source de vérité : `ChessGame`.** Elle porte la position (Chess.js), `paused` et `resigned`.
+  `getStatus()` renvoie aussi l'abandon (`reason: 'resignation'`, vainqueur = robot). En pause ou partie terminée,
+  `play()` refuse tout coup (joueur, robot, accès de test) et `isPlayerTurn()` est faux : la sélection est bloquée
+  par la logique existante (phase 4), le voile n'est qu'un repère visuel.
+- **Pause pendant la réflexion** : `main.togglePause()` met la partie en pause puis appelle `robot.cancel()`
+  (génération incrémentée, `stop` envoyé) ; le résultat tardif est ignoré. `robot.shouldPlay()` est faux en pause.
+  **Reprise** : `boardController.refresh()` → `onUpdate` → `robot.update()` relance une recherche complète si c'est
+  toujours au robot (même position, même niveau).
+- **Fin de partie** : `onUpdate` détecte `getStatus().isOver` et programme une seule fois l'écran de résultat après
+  1,5 s (le dernier coup reste visible) ; Pause et Abandonner sont désactivés. L'abandon (confirmé) appelle
+  `game.resign()`, arrête le robot et affiche le résultat aussitôt.
+- **Résultat** : `createResult(partie, paramètres)` → issue (victoire / défaite / nul), raison, gagnant, score
+  officiel, niveau. Écran de la maquette (1:44) + ligne « gagnant » sous le titre.
+- **Recommencer** : `startGame()` crée une nouvelle `ChessGame` (pas de pause, pas de fin), annule l'écran de résultat
+  programmé et la recherche du robot, reconstruit l'échiquier et les panneaux ; les paramètres sont conservés.
 
 Choix de découpage : **un module par responsabilité réelle**, pas un fichier par fonctionnalité.
 Historique et captures sont regroupés dans `panels.js` car ils se mettent à jour au même moment
@@ -333,7 +352,7 @@ menu → configuration → tourJoueur ⇄ robotRéfléchit → terminée → (re
 Les données dérivées (historique affiché, pièces capturées, dernier coup) sont recalculées depuis
 `chess.history({ verbose: true })` : une seule source de vérité, pas de risque d'incohérence.
 
-Réalisé en phase 4 : l'instance Chess.js de la partie vit dans `ChessGame` (`js/game/game.js`), créée par
+Réalisé en phases 4 et 7 : l'instance Chess.js et les états pause / abandon vivent dans `ChessGame` (`js/game/game.js`), créée par
 `startGame()` à chaque nouvelle partie ou « Recommencer » ; la sélection courante vit dans `boardController`.
 Le gestionnaire initialement nommé `gameController.js` dans ce document correspond à ce découpage
 `game.js` (état, sans DOM) + `boardController.js` (interaction).

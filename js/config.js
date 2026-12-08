@@ -44,3 +44,9 @@ export const ENGINE_GIVE_UP_AFTER_MS = 4800;
 
 /** Paramètres présélectionnés à l'ouverture de la configuration (comme dans la maquette). */
 export const DEFAULT_SETTINGS = Object.freeze({ playerColor: 'w', difficulty: 'medium' });
+
+/**
+ * Délai entre la fin d'une partie (mat, nulle) et l'écran de résultat : le joueur voit d'abord
+ * le dernier coup sur l'échiquier (phase 7). L'abandon affiche le résultat immédiatement.
+ */
+export const END_SCREEN_DELAY_MS = 1500;
