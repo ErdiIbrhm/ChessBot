@@ -195,6 +195,11 @@
     background: var(--color-text-muted);
 }
 
+/* Le texte principal reste sur une ligne, même avec une précision */
+.status-bar__text {
+    white-space: nowrap;
+}
+
 /* Précision secondaire (maquette : texte 13 px, couleur discrète) */
 .status-bar__detail {
     color: var(--color-text-muted);
@@ -214,6 +219,21 @@
 
 .status-bar[data-check="true"] .status-bar__light {
     background: var(--color-danger);
+}
+
+/* Le robot réfléchit : le voyant or pulse doucement (aucune animation si l'utilisateur les a réduites) */
+.status-bar[data-thinking="true"] .status-bar__light {
+    animation: status-pulse 1s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+    50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .status-bar[data-thinking="true"] .status-bar__light {
+        animation: none;
+    }
 }
 
 /* ---------- Écrans plus étroits que la maquette (1280 px) ---------- */

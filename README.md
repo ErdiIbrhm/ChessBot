@@ -3,10 +3,10 @@
 Application web de jeu d'échecs contre une intelligence artificielle, fonctionnant **entièrement hors ligne**.
 Projet de formation — IDA P4B, 2026.
 
-> **État actuel : phase 5 (historique, captures, statut).** Le joueur joue à la souris ou au clavier avec
-> toutes les règles appliquées par Chess.js ; l'historique (notation française longue), les pièces capturées,
-> l'avantage matériel et la barre de statut se mettent à jour après chaque coup. Le robot (Stockfish) n'est
-> pas encore branché : après le coup du joueur, la partie attend le « tour du robot » (phase 6).
+> **État actuel : phase 6 (robot Stockfish).** On joue une vraie partie contre le robot : Stockfish 19 tourne
+> dans un Web Worker, répond automatiquement (en moins de 5 s), joue le premier coup si le joueur a les Noirs,
+> et propose trois niveaux réellement différents (Facile, Moyen, Difficile). Règles, historique, captures,
+> avantage matériel et statut sont synchronisés. Pause et écran de résultat complet : phase 7.
 
 ## Technologies
 
@@ -49,7 +49,14 @@ npm start
 npm test
 ```
 
-Tests unitaires avec le lanceur intégré à Node (`node:test`), sans dépendance.
+Tests unitaires avec le lanceur intégré à Node (`node:test`), sans dépendance. Certains tests utilisent le
+vrai moteur Stockfish (lancé dans Node par `tools/stockfish-node.cjs`).
+
+```bash
+node tools/calibrate-levels.mjs docs/calibration-niveaux.md
+```
+
+Mesure les trois niveaux du robot avec le vrai moteur (environ 15 minutes).
 
 ```bash
 npm run test:browser
@@ -76,7 +83,9 @@ ChessBot/
 │   ├── main.js           Point d'entrée : relie les boutons à la navigation et à l'état
 │   ├── config.js         Constantes (version, moteur, temps max, couleurs, niveaux)
 │   ├── state.js          Paramètres de la partie (couleur, difficulté), en mémoire
-│   ├── diagnostics.js    Vérifications de démarrage (console, temporaire)
+│   ├── ai/
+│   │   ├── engine.js     Client UCI du Web Worker Stockfish (délais, réponses tardives)
+│   │   └── robot.js      Tour du robot : recherche, vérification du coup, protections
 │   ├── game/
 │   │   ├── game.js       Partie en cours (Chess.js) : tour, coups légaux, coups, échec, fins de partie
 │   │   ├── selection.js  Action à effectuer lors d'un clic sur une case
@@ -99,11 +108,14 @@ ChessBot/
 │   └── stockfish/
 ├── fonts/                Police Inter locale
 ├── assets/pieces/cburnett/  12 pièces SVG + licence
-├── tools/server.js       Serveur HTTP statique local
+├── tools/
+│   ├── server.js         Serveur HTTP statique local
+│   ├── stockfish-node.cjs, node-engine.js  Le moteur dans Node (tests, calibration)
+│   └── calibrate-levels.mjs  Mesure des trois niveaux (→ docs/calibration-niveaux.md)
 ├── tests/                Tests unitaires (node:test) et tests/browser/ (scénario navigateur)
 └── docs/
     ├── architecture.md   Architecture et choix techniques
-    ├── rapport-phase-1.md … rapport-phase-5.md
+    ├── rapport-phase-1.md … rapport-phase-6.md, calibration-niveaux.md
     ├── captures/         Captures d'écran des tests
     └── reference/        Cahier des charges, réponses du mandant, journal, maquettes (copies)
 ```

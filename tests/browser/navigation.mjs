@@ -204,6 +204,9 @@ async function run({ send, events }) {
     await send('Page.navigate', { url: `${BASE_URL}?test` }); // ?test active window.chessbotTest
     await waitFor(async () => (await visibleScreens()) === 'menu');
     await waitFor(() => events.console.some((c) => c.text.includes('Stockfish')), 15000).catch(() => {});
+    // Phases 2 à 5 : robot désactivé, l'adversaire est joué à la main (accès de test).
+    // Le vrai robot Stockfish est testé dans la section « Robot Stockfish (phase 6) ».
+    await evaluate('window.chessbotTest.setRobotEnabled(false)');
 
     console.log('\nMenu principal');
     check('seul le menu est affiché au démarrage', (await visibleScreens()) === 'menu');
@@ -419,8 +422,8 @@ async function run({ send, events }) {
         (await capturedOn('captured-by-player')) === 'bp' && (await capturedOn('captured-by-robot')) === '');
     check('avantage matériel : joueur +1, robot −1', (await textOf('advantage-player')) === 'Avantage matériel : +1'
         && (await textOf('advantage-robot')) === 'Avantage matériel : −1');
-    check('tour du robot : précision « pas encore disponible » affichée', (await statusText()) === 'Tour du robot'
-        && (await statusDetail()).includes('pas encore disponible'));
+    check('tour du robot (robot désactivé pour ce test) : précision « mode test » affichée', (await statusText()) === 'Tour du robot'
+        && (await statusDetail()).includes('mode test'));
 
     console.log('\nJeu — clavier');
     await startFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -611,6 +614,159 @@ async function run({ send, events }) {
     await click('#btn-end-menu');
     await click('#btn-new-game');
 
+    console.log('\nRobot Stockfish (phase 6)');
+    const robotInfo = () => evaluate('window.chessbotTest.robotInfo()');
+    const isThinking = async () => (await robotInfo()).thinking;
+    /** Attend que le robot ait fini (au joueur de jouer, ou partie terminée). */
+    const waitRobotDone = (ms = 7000) => waitFor(async () => !(await isThinking())
+        && !(await statusText()).includes('réfléchit'), ms).catch(() => false);
+    const backToConfig = async (color, level) => {
+        if ((await visibleScreens()) === 'game') {
+            await click('#btn-abandon');
+            await click('#btn-abandon-confirm');
+        }
+        if ((await visibleScreens()) === 'end') await click('#btn-end-menu');
+        if ((await visibleScreens()) === 'menu') await click('#btn-new-game');
+        await click(choice('playerColor', color));
+        await click(choice('difficulty', level));
+    };
+    await evaluate('window.chessbotTest.setRobotEnabled(true)');
+    const options = await evaluate('window.chessbotTest.engineOptions()');
+    check('options annoncées par le moteur dans le navigateur : Skill Level 0–20',
+        options?.['Skill Level']?.min === 0 && options?.['Skill Level']?.max === 20, JSON.stringify(options?.['Skill Level']));
+
+    // --- Joueur Blancs, niveau Moyen ---
+    await backToConfig('w', 'medium'); // la configuration est déjà affichée
+    await click('#btn-config-start');
+    await waitForPieces();
+    check('Blancs : le robot attend le coup du joueur (« À votre tour »)', (await statusText()) === 'À votre tour'
+        && !(await isThinking()));
+    await playerMove('e2e4');
+    check('après le coup du joueur : « Le robot réfléchit… », voyant or qui pulse',
+        (await statusText()) === 'Le robot réfléchit…' && (await isThinking())
+        && (await evaluate("document.getElementById('game-status').dataset.thinking")) === 'true');
+    await screenshot('6a-robot-reflechit');
+    await clickSquare('d2');
+    check('pendant la réflexion : impossible de sélectionner une pièce', (await squaresWith('square--selected')) === '');
+    // Délai réel d'un setTimeout(0) dans la page pendant que Stockfish calcule (awaitPromise : on attend le résultat).
+    const latency = (await send('Runtime.evaluate', { returnByValue: true, awaitPromise: true,
+        expression: 'new Promise((r) => { const t = performance.now(); setTimeout(() => r(performance.now() - t), 0); })' }))
+        .result.result.value;
+    check(`interface réactive pendant la réflexion (Worker) : setTimeout(0) servi en ${Math.round(latency)} ms (< 50 ms)`,
+        latency < 50);
+    await waitRobotDone();
+    let info = await robotInfo();
+    check('le robot a joué : coup venant de Stockfish, en moins de 5 s', info.last?.source === 'bestmove'
+        && info.last.elapsedMs <= 5000, JSON.stringify(info.last));
+    check('niveau Moyen appliqué : Skill Level 6, 1000 ms', info.level?.skillLevel === 6 && info.level?.movetime === 1000);
+    const robotMove = `${info.last.move.from}${info.last.move.to}`;
+    check('statut « À votre tour », historique « 1.|e2-e4|<coup du robot> »', (await statusText()) === 'À votre tour'
+        && /^1\.\|e2-e4\|\S+$/.test(await historyText()), await historyText());
+    check('dernier coup du robot mis en évidence', (await squaresWith('square--last-move'))
+        === [info.last.move.from, info.last.move.to].sort().join(','), robotMove);
+    check('échiquier identique à l\'état Chess.js après le coup du robot', await displayMatchesChessJs());
+    await screenshot('6b-apres-coup-robot');
+
+    // --- Joueur Noirs, niveau Facile : le robot joue le premier coup ---
+    await backToConfig('b', 'easy');
+    await click('#btn-config-start');
+    await waitRobotDone();
+    info = await robotInfo();
+    board = await boardReport();
+    check('Noirs : le robot (Blancs) joue automatiquement le premier coup', /^1\.\|\S+\|$/.test(await historyText())
+        && info.last?.source === 'bestmove', await historyText());
+    check('Noirs : échiquier retourné, « À votre tour », niveau Facile (Skill Level 0, 300 ms)',
+        board.orientation === 'b' && (await statusText()) === 'À votre tour'
+        && info.level?.skillLevel === 0 && info.level?.movetime === 300);
+    await screenshot('6c-noirs-premier-coup-robot');
+    await playerMove('e7e5');
+    await waitRobotDone();
+    check('Noirs : le robot répond automatiquement au coup du joueur', /^1\.\|\S+\|e7-e5 \/ 2\.\|\S+\|$/.test(await historyText()),
+        await historyText());
+    check('échiquier identique à l\'état Chess.js (vue Noirs)', await displayMatchesChessJs());
+
+    // --- Trois niveaux : temps de réflexion et réglages réellement appliqués ---
+    const levelTimes = {};
+    for (const level of ['easy', 'medium', 'hard']) {
+        await backToConfig('w', level);
+        await click('#btn-config-start');
+        await waitForPieces();
+        await playerMove('d2d4');
+        await waitRobotDone();
+        info = await robotInfo();
+        levelTimes[level] = { ms: info.last?.elapsedMs, skill: info.level?.skillLevel, source: info.last?.source };
+    }
+    check('trois niveaux : Skill Level 0 / 6 / 20 appliqués', levelTimes.easy.skill === 0 && levelTimes.medium.skill === 6
+        && levelTimes.hard.skill === 20, JSON.stringify(levelTimes));
+    check(`trois niveaux : temps croissant Facile ${levelTimes.easy.ms} ms < Moyen ${levelTimes.medium.ms} ms`
+        + ` < Difficile ${levelTimes.hard.ms} ms`, levelTimes.easy.ms < levelTimes.medium.ms
+        && levelTimes.medium.ms < levelTimes.hard.ms, JSON.stringify(levelTimes));
+    check('limite de 5 s respectée à chaque niveau (Difficile compris)',
+        Object.values(levelTimes).every((t) => t.ms <= 5000 && t.source === 'bestmove'), JSON.stringify(levelTimes));
+
+    // --- Captures et avantage matériel après un coup du robot (niveau Difficile) ---
+    await startFromFen('rnbqkbnr/ppp1pppp/8/3p4/4Q3/8/PPPP1PPP/RNB1KBNR b KQkq - 0 1');
+    await waitRobotDone();
+    check('le robot prend la dame offerte (d5xe4)', (await pieceOn('e4')) === 'bp' && /d5xe4/.test(await historyText()),
+        await historyText());
+    check('captures synchronisées : dame blanche dans « Capturées par le robot »',
+        (await capturedOn('captured-by-robot')) === 'wq', await capturedOn('captured-by-robot'));
+    check('avantage matériel synchronisé : robot +9, joueur −9', (await textOf('advantage-robot')) === 'Avantage matériel : +9'
+        && (await textOf('advantage-player')) === 'Avantage matériel : −9');
+
+    // --- Fins de partie ---
+    await startFromFen('r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1');
+    await waitRobotDone();
+    check('le robot trouve le mat en un coup (Ta8-a1#) : « Échec et mat — les Noirs gagnent »',
+        (await statusText()) === 'Échec et mat — les Noirs gagnent' && /Ta8-a1#/.test(await historyText()), await historyText());
+    await screenshot('6d-mat-par-le-robot');
+    await new Promise((r) => setTimeout(r, 1500));
+    check('après le mat : le robot ne réfléchit plus et ne joue plus', !(await isThinking())
+        && (await historyText()).split(' / ').length === 1);
+    await startFromFen('R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1');
+    await new Promise((r) => setTimeout(r, 1500));
+    check('robot déjà mat au début : aucune réflexion, aucun coup', !(await isThinking()) && (await historyText()) === ''
+        && (await statusText()) === 'Échec et mat — les Blancs gagnent');
+
+    // --- Abandon puis redémarrage pendant la réflexion : aucun coup tardif ---
+    const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    await startFromFen(START_FEN);
+    await playerMove('e2e4');
+    check('niveau Difficile : réflexion en cours après 1.e4', await isThinking());
+    await click('#btn-abandon');
+    await click('#btn-abandon-confirm');
+    const fenAfterAbandon = await evaluate('window.chessbotTest.fen()');
+    await new Promise((r) => setTimeout(r, 3800));
+    check('abandon pendant la réflexion : aucun coup du robot ajouté après l\'abandon',
+        (await evaluate('window.chessbotTest.fen()')) === fenAfterAbandon
+            && fenAfterAbandon.startsWith('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b '),
+        await evaluate('window.chessbotTest.fen()'));
+    await click('#btn-restart');
+    await playerMove('e2e4');
+    await startFromFen(START_FEN); // redémarrage pendant que le robot réfléchit à 1.e4
+    await new Promise((r) => setTimeout(r, 3800));
+    check('redémarrage pendant la réflexion : la nouvelle partie reste intacte (pas de coup tardif)',
+        (await evaluate('window.chessbotTest.fen()')) === START_FEN && (await historyText()) === '' && !(await isThinking()));
+
+    // --- Panne du moteur : arrêt réel du Worker ---
+    await evaluate('window.chessbotTest.breakEngine()');
+    await playerMove('e2e4');
+    await waitRobotDone();
+    info = await robotInfo();
+    check('moteur arrêté : le robot joue quand même un coup légal de secours, sans bloquer la partie',
+        info.last?.source === 'fallback' && (await statusText()) === 'À votre tour'
+        && /^1\.\|e2-e4\|\S+$/.test(await historyText()), JSON.stringify(info.last));
+    check('panne signalée dans le statut (coup de secours)', (await statusDetail()).includes('coup de secours'));
+    check('échiquier identique à l\'état Chess.js après le coup de secours', await displayMatchesChessJs());
+    await screenshot('6e-moteur-indisponible');
+    await startFromFen(START_FEN); // nouvelle partie : le moteur est recréé
+    await playerMove('e2e4');
+    await waitRobotDone();
+    check('nouvelle partie après la panne : moteur recréé, coup de nouveau calculé par Stockfish',
+        (await robotInfo()).last?.source === 'bestmove' && (await statusDetail()) === '');
+
+    await backToConfig('w', 'hard');
+
     console.log('\nAffichage réduit (1024 × 768)');
     await setViewport(1024, 768);
     const noHorizontalScroll = () => evaluate('document.documentElement.scrollWidth <= window.innerWidth');
@@ -633,9 +789,8 @@ async function run({ send, events }) {
     check('aucune exception JavaScript', events.exceptions.length === 0, events.exceptions.join(' / '));
     const errors = events.console.filter((c) => c.type === 'error');
     check('aucune erreur dans la console', errors.length === 0, errors.map((e) => e.text).join(' / '));
-    check('diagnostic : Chess.js et Stockfish prêts (console)',
-        events.console.some((c) => c.text.includes('Chess.js chargé'))
-        && events.console.some((c) => c.text.includes('prêt dans un Web Worker')));
+    check('moteur chargé : « Stockfish 19 Lite WASM prêt dans un Web Worker » (console)',
+        events.console.some((c) => c.text.includes('Stockfish 19 Lite WASM prêt dans un Web Worker')));
     const external = events.requests.filter((url) => !url.startsWith(BASE_URL) && !url.startsWith('data:'));
     check('aucune requête hors de localhost', external.length === 0, external.join(', '));
     check('aucun rechargement de page pendant tout le parcours', (await evaluate('window.__reloadMarker')) === 1);
@@ -653,7 +808,10 @@ async function main() {
 
     const server = spawn(process.execPath, ['tools/server.js', String(SERVER_PORT)], { cwd: ROOT, stdio: 'ignore' });
     const profile = mkdtempSync(join(tmpdir(), 'chessbot-test-'));
+    // --host-resolver-rules : tout nom de domaine autre que localhost est introuvable → la page fonctionne
+    // comme sur une machine sans Internet (fonctionnement hors ligne vérifié pendant tout le scénario).
     const browser = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-first-run',
+        '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost',
         '--no-default-browser-check', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`,
         'about:blank'], { stdio: 'ignore' });
 

@@ -2,9 +2,9 @@
  * Panneaux d'information de l'écran Partie : historique des coups, pièces capturées,
  * avantage matériel et barre de statut.
  *
- * `renderGamePanels(game)` est appelé après chaque changement de la partie
- * (js/ui/boardController.js, option onUpdate). Tout est recalculé depuis Chess.js
- * par les modules de js/game/ : ce module ne fait qu'afficher.
+ * `renderGamePanels(game, robotInfo)` est appelé après chaque changement de la partie
+ * ou de l'état du robot (réflexion). Tout est recalculé depuis Chess.js par les modules
+ * de js/game/ : ce module ne fait qu'afficher.
  */
 import { getHistoryRows } from '../game/history.js';
 import { getCaptures, getMaterialBalance } from '../game/material.js';
@@ -25,8 +25,9 @@ const elements = {
 /**
  * Met à jour tous les panneaux.
  * @param {import('../game/game.js').ChessGame} game
+ * @param {{thinking: boolean, enabled: boolean, engineError: string|null}} robotInfo état du robot
  */
-export function renderGamePanels(game) {
+export function renderGamePanels(game, robotInfo) {
     renderHistory(getHistoryRows(game.chess));
 
     const captures = getCaptures(game.chess);
@@ -40,7 +41,7 @@ export function renderGamePanels(game) {
     renderAdvantage(elements.advantagePlayer, playerBalance);
     renderAdvantage(elements.advantageRobot, -playerBalance);
 
-    renderStatus(getStatusInfo(game));
+    renderStatus(getStatusInfo(game, robotInfo));
 }
 
 /** Historique : une ligne par tour, la dernière mise en évidence (comme la maquette). */
@@ -100,6 +101,7 @@ function renderStatus(info) {
     const { status } = elements;
     status.dataset.state = info.state;
     status.dataset.check = String(info.check);
+    status.dataset.thinking = String(info.thinking);
     status.querySelector('.status-bar__text').textContent = info.text;
     const detail = status.querySelector('.status-bar__detail');
     detail.textContent = info.detail ? `· ${info.detail}` : '';

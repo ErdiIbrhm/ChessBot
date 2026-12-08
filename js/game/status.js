@@ -1,9 +1,6 @@
 /**
- * Texte et état de la barre de statut, déduits de la partie réelle.
+ * Texte et état de la barre de statut, déduits de la partie réelle et de l'état du robot.
  * Module sans DOM (testé avec Node).
- *
- * Phase 5 : le robot (Stockfish) n'est pas encore intégré. Quand c'est son tour, le statut
- * l'indique honnêtement (« Tour du robot » + précision), sans prétendre qu'il réfléchit.
  */
 
 const COLOR_NAMES = { w: 'Blancs', b: 'Noirs' };
@@ -16,12 +13,16 @@ const END_TEXTS = {
     fifty: 'nulle par la règle des 50 coups',
 };
 
-/** Précision affichée au tour du robot tant que l'IA n'est pas branchée (phase 6). */
-export const ROBOT_NOT_AVAILABLE = 'le robot n’est pas encore disponible dans cette version';
+/** Précisions affichées à côté du texte principal. */
+export const STATUS_DETAILS = Object.freeze({
+    robotDisabled: 'robot désactivé (mode test)',
+    engineFallback: 'moteur indisponible, coup de secours joué',
+});
 
 /**
  * @typedef {object} StatusInfo
  * @property {'player'|'robot'|'over'} state  qui doit jouer (ou partie terminée)
+ * @property {boolean} thinking                le robot calcule son coup
  * @property {boolean} check                   le roi au trait est en échec (ou mat)
  * @property {string} text                     texte principal
  * @property {string} detail                   précision secondaire (peut être vide)
@@ -29,22 +30,36 @@ export const ROBOT_NOT_AVAILABLE = 'le robot n’est pas encore disponible dans 
 
 /**
  * @param {import('./game.js').ChessGame} game
+ * @param {{thinking?: boolean, enabled?: boolean, engineError?: string|null}} [robot] état du robot
  * @returns {StatusInfo}
  */
-export function getStatusInfo(game) {
+export function getStatusInfo(game, robot = {}) {
+    const { thinking = false, enabled = true, engineError = null } = robot;
     const status = game.getStatus();
     const check = game.getCheckedKingSquare() !== null;
+    const prefix = check ? 'Échec ! ' : '';
 
     if (status.isOver) {
         const text = status.reason === 'checkmate'
             ? `Échec et mat — les ${COLOR_NAMES[status.winner]} gagnent`
             : `Partie terminée : ${END_TEXTS[status.reason]}`;
-        return { state: 'over', check, text, detail: '' };
+        return { state: 'over', thinking: false, check, text, detail: '' };
     }
+
+    const errorDetail = engineError ? STATUS_DETAILS.engineFallback : '';
 
     if (game.isPlayerTurn()) {
-        return { state: 'player', check, text: check ? 'Échec ! À votre tour' : 'À votre tour', detail: '' };
+        return { state: 'player', thinking: false, check, text: `${prefix}À votre tour`, detail: errorDetail };
     }
 
-    return { state: 'robot', check, text: check ? 'Échec ! Tour du robot' : 'Tour du robot', detail: ROBOT_NOT_AVAILABLE };
+    if (thinking) {
+        return { state: 'robot', thinking: true, check, text: `${prefix}Le robot réfléchit…`, detail: '' };
+    }
+    return {
+        state: 'robot',
+        thinking: false,
+        check,
+        text: `${prefix}Tour du robot`,
+        detail: enabled ? errorDetail : STATUS_DETAILS.robotDisabled,
+    };
 }

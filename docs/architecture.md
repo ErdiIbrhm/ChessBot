@@ -38,7 +38,7 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 
 ## 2. Organisation des fichiers
 
-### Existant (après la phase 5)
+### Existant (après la phase 6)
 
 | Fichier | Rôle |
 | --- | --- |
@@ -65,8 +65,11 @@ moteur de règles (Chess.js), IA (Stockfish.js) et gestion de l'historique.
 | `js/ui/promotion.js` | Boîte de dialogue de choix de la pièce de promotion |
 | `js/ui/screens.js` | Navigation : affiche un écran, masque les autres, gère focus et titre d'onglet |
 | `js/ui/views.js` | Lecture du formulaire de configuration, remplissage de l'en-tête et de l'écran de fin |
-| `js/diagnostics.js` | Vérifications de démarrage (console) — **temporaire**, supprimé quand le jeu sera en place |
+| `js/ai/engine.js` | `EngineClient` : Web Worker Stockfish, protocole UCI, options annoncées, recherches, délais, réponses tardives |
+| `js/ai/robot.js` | `createRobot()` : quand chercher, vérification du coup par Chess.js, protections (génération, FEN), coup de secours |
 | `tools/server.js` | Serveur statique local (nécessaire aux Workers et modules ES) |
+| `tools/stockfish-node.cjs`, `tools/node-engine.js` | Le même moteur lancé dans Node (tests d'intégration, calibration) |
+| `tools/calibrate-levels.mjs` | Mesure des trois niveaux avec le vrai moteur (résultats : `docs/calibration-niveaux.md`) |
 | `assets/pieces/cburnett/` | 12 pièces SVG et leur licence (voir §7.3) |
 | `tests/*.test.js` | Tests unitaires (`npm test`) |
 | `tests/browser/navigation.mjs` | Scénario de bout en bout dans Chrome headless (`npm run test:browser`) |
@@ -196,16 +199,42 @@ Les modules `ui/` sont les seuls à manipuler la page.
 - **Avantage matériel** : différence des valeurs conventionnelles des pièces prises (1, 3, 3, 5, 9 ; roi 0).
   Simple décompte, pas une évaluation. Chaque panneau l'affiche de son point de vue (« +3 » en or / « −3 »),
   « égalité » sinon (texte de la maquette). Limite assumée : une promotion sans capture n'apparaît pas.
-- **Statut** : vert « À votre tour », or « Tour du robot » + précision « le robot n'est pas encore disponible
-  dans cette version » (pas de faux « Le robot réfléchit… »), rouge en cas d'échec, gris en fin de partie avec la
-  raison (mat et vainqueur, pat, matériel insuffisant, répétition, 50 coups).
+- **Statut** : vert « À votre tour », or « Le robot réfléchit… » (phase 6, voyant qui pulse), rouge en cas
+  d'échec, gris en fin de partie avec la raison (mat et vainqueur, pat, matériel insuffisant, répétition, 50 coups).
+
+### 2.5 Robot Stockfish (phase 6)
+
+```
+ coup du joueur ─► boardController.refreshAll() ─► onUpdate ─► panneaux + robot.update()
+                                                                  │ tour du robot, partie en cours,
+                                                                  │ pas déjà en réflexion ?
+                                                                  ▼
+                       robot.think()  (génération g, FEN f)   « Le robot réfléchit… »
+                           │  setoption Skill Level · position fen f · go movetime
+                           ▼
+ Web Worker ── EngineClient.search() ── bestmove / délai / panne
+                           │
+                           ▼  génération toujours g ? FEN toujours f ? coup dans chess.moves() ?
+               boardController.playOpponentMove(coup) ─► refreshAll() ─► panneaux (« À votre tour »)
+```
+
+- **Un seul Worker** pour toute l'application, créé au démarrage (chargement en arrière-plan) et recréé
+  seulement s'il est tombé en panne, au début d'une nouvelle partie.
+- **Le joueur ne peut pas jouer pendant la réflexion** : ce n'est pas son tour pour Chess.js
+  (`ChessGame.isPlayerTurn()` faux), donc tous les clics sont ignorés (phase 4).
+- **Coups tardifs impossibles** : nouvelle partie, abandon ou annulation incrémentent la génération ; un résultat
+  d'une ancienne génération ou calculé pour une autre position est ignoré ; côté moteur, chaque `go` a sa place
+  dans une file et sa réponse ne peut pas être attribuée à une autre recherche.
+- **Panne du moteur** (Worker introuvable, muet, arrêté, ou plantage pendant une recherche) : coup légal de secours
+  (hasard parmi les coups de Chess.js), précision « moteur indisponible, coup de secours joué » dans le statut,
+  partie jamais bloquée ; moteur recréé à la partie suivante. Une recherche terminée « annulée » sans que le robot
+  l'ait demandé (génération inchangée) est traitée comme une panne, pas ignorée.
 
 ### Prévu (phases suivantes) — à confirmer au fil du développement
 
 | Fichier | Responsabilité | Phase |
 | --- | --- | --- |
-| `js/game/game.js` (suite) | Pause, enchaînement automatique joueur ↔ robot, résultat de fin de partie | 6–7 |
-| `js/ai/engine.js` | Client du Worker Stockfish : protocole UCI, niveaux, limite de 5 s, arrêt | 6 |
+| `js/game/game.js`, `js/ai/robot.js` (suite) | Pause / reprise (arrêt et relance de la recherche), écran de résultat des fins de partie | 7 |
 
 Choix de découpage : **un module par responsabilité réelle**, pas un fichier par fonctionnalité.
 Historique et captures sont regroupés dans `panels.js` car ils se mettent à jour au même moment
@@ -240,6 +269,11 @@ Chess.js *est* le moteur de règles, l'envelopper dans une couche supplémentair
 | **Lite single-thread** | **≈ 1,9 Mo** | **Aucune** | **Retenue** : légère, fonctionne sur tout serveur statique, largement assez forte |
 | ASM.js | ≈ 3 Mo | Aucune | Rejetée : lente et faible |
 
+**Contraintes vérifiées en phase 6** : le `.js` charge le `.wasm` du même nom placé à côté de lui (servi en
+`application/wasm` par `tools/server.js`) ; aucune requête externe ; variante mono-thread, donc `Threads` est bloqué à 1
+et aucun en-tête COOP/COEP n'est nécessaire ; dans le Worker, les commandes `go` et `setoption` sont mises en file tant
+qu'une recherche tourne, `stop` et `position` sont traitées immédiatement (lu dans le code du moteur).
+
 Le fichier `stockfish-19-lite-single.js` **est lui-même le script du Web Worker**. Le thread principal
 le démarre avec `new Worker(ENGINE_PATH)` et dialogue avec lui en texte, selon le protocole **UCI** :
 
@@ -257,17 +291,29 @@ Page → Worker : stop        (pause, abandon, ou filet de sécurité à 5 s)
 Le coup `bestmove` (format `e7e5`, ou `e7e8q` pour une promotion) est rejoué via `chess.move()`,
 ce qui garantit que le robot ne joue **que des coups légaux** (critère de validation §9.5).
 
-**Limite de 5 secondes (F13)** : chaque niveau utilise un `movetime` inférieur à 5 s. En plus, un
-minuteur de sécurité envoie `stop` à 5 s ; Stockfish répond alors immédiatement avec le meilleur coup
-trouvé jusque-là — exactement le comportement demandé.
+**Limite de 5 secondes (F13)** — trois protections successives (phase 6) :
+1. chaque niveau demande un `movetime` nettement inférieur à 5 s (300 / 1000 / 3000 ms) ;
+2. à 4,3 s, `stop` est envoyé : Stockfish répond aussitôt avec le meilleur coup trouvé jusque-là ;
+3. à 4,8 s, si le moteur n'a toujours pas répondu, la recherche est close avec le dernier coup annoncé dans les
+   lignes `info … pv` (meilleur coup trouvé), sinon un coup légal de secours est joué. La réponse tardive éventuelle
+   est ignorée ;
+4. côté robot, un **délai global de 4,95 s** couvre toute la réflexion, *attente de l'initialisation du moteur
+   comprise* (moteur encore en chargement ou muet) : au-delà, coup de secours.
 
-**Niveaux (F12, réponse Q8)** — proposition initiale, à calibrer par des tests en phase 6 :
+Mesuré dans le navigateur (attente comprise) : 302 ms (Facile), 1013 ms (Moyen), 3001 ms (Difficile).
 
-| Niveau | Réglage envisagé | Comportement attendu |
-| --- | --- | --- |
-| Facile | `Skill Level` très bas, recherche très courte | Coups légaux peu analysés, erreurs fréquentes |
-| Moyen | `Skill Level` intermédiaire, recherche moyenne | Protège ses pièces, saisit les captures |
-| Difficile | `Skill Level` 20, recherche jusqu'à ≈ 4 s | Anticipe les réponses adverses |
+**Niveaux (F12, réponse Q8)** — options UCI vérifiées sur le moteur embarqué (`Skill Level` 0–20,
+`UCI_Elo` 1320–3190) ; réglages dans `js/config.js`, mesurés par `tools/calibrate-levels.mjs` :
+
+| Niveau | Skill Level | Temps | Comportement visé |
+| --- | --- | --- | --- |
+| Facile | 0 | 300 ms | Choisit souvent un coup moins bon (part de hasard voulue par Stockfish) |
+| Moyen | 6 | 1000 ms | Protège ses pièces et saisit les captures, avec des imprécisions |
+| Difficile | 20 | 3000 ms | Pleine force, anticipe les réponses adverses |
+
+`UCI_LimitStrength` / `UCI_Elo` n'ont pas été retenus : Stockfish convertit de toute façon l'Elo demandé en
+`Skill Level` (son minimum, 1320, correspond au niveau 0). Régler directement `Skill Level` donne la même plage,
+avec une échelle simple de 0 à 20, plus facile à expliquer et à reproduire.
 
 **Pause (F23)** : si le robot réfléchit, on envoie `stop` et on ignore le coup renvoyé ; à la reprise,
 la recherche est relancée sur la même position.

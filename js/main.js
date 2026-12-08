@@ -1,30 +1,73 @@
 /**
- * Point d'entrée de ChessBot : relie les boutons des écrans à la navigation et à l'état.
+ * Point d'entrée de ChessBot : relie les boutons des écrans à la navigation, à l'état,
+ * au contrôleur de l'échiquier et au robot.
  *
- * Parcours (phase 2) :
+ * Parcours :
  *   Menu ──Nouvelle partie──► Configuration ──Commencer──► Partie ──Abandonner (confirmé)──► Fin
  *     │                          │ Retour                                                 │
  *     └──Quitter──► Au revoir    └──► Menu        Fin ──Recommencer──► Partie / ──Menu principal──► Menu
+ *
+ * Boucle de jeu : coup (joueur ou robot) → boardController.refreshAll() → onUpdate(partie)
+ *   → panneaux réaffichés → robot.update() : si c'est au robot, il réfléchit puis joue.
  */
-import { APP_VERSION } from './config.js';
+import { APP_VERSION, ENGINE_PATH } from './config.js';
 import { getSettings, setSettings } from './state.js';
 import { createAbandonResult } from './game/result.js';
+import { ChessGame } from './game/game.js';
+import { EngineClient } from './ai/engine.js';
+import { createRobot } from './ai/robot.js';
 import { showScreen } from './ui/screens.js';
 import { fillConfigForm, readConfigForm, renderGameHeader, renderResult } from './ui/views.js';
 import { renderBoard } from './ui/board.js';
 import { createBoardController } from './ui/boardController.js';
 import { renderGamePanels } from './ui/panels.js';
-import { ChessGame } from './game/game.js';
-import { checkRules, checkEngine } from './diagnostics.js';
 
 const configForm = document.getElementById('config-form');
 const abandonDialog = document.getElementById('dialog-abandon');
 const boardElement = document.getElementById('board');
+
+/* ---------- Moteur Stockfish (un seul Web Worker, recréé seulement s'il est tombé en panne) ---------- */
+
+let engine = null;
+
+/** Crée le moteur s'il n'existe pas ou s'il a échoué ; l'initialisation démarre aussitôt. */
+function ensureEngine() {
+    if (engine && !engine.failed) return;
+    engine = new EngineClient({ createWorker: () => new Worker(ENGINE_PATH) });
+    engine.init().then(
+        (name) => console.info(`[ChessBot] ${name} prêt dans un Web Worker`),
+        (error) => console.warn(`[ChessBot] Moteur indisponible : ${error.message}`),
+    );
+}
+
+/** Moteur initialisé (la promesse échoue si le moteur est indisponible). */
+function getEngine() {
+    return engine.init().then(() => engine);
+}
+
+/* ---------- Robot et échiquier ---------- */
+
+const robot = createRobot({
+    getEngine,
+    playMove: (move) => boardController.playOpponentMove(move),
+    onChange: () => refreshPanels(),
+});
+
 const boardController = createBoardController({
     board: boardElement,
     promotionDialog: document.getElementById('dialog-promotion'),
-    onUpdate: renderGamePanels, // historique, captures, avantage matériel, statut
+    onUpdate: (game) => {
+        renderGamePanels(game, robot.getInfo()); // historique, captures, avantage matériel, statut
+        robot.update();                          // le robot joue si c'est son tour
+    },
 });
+
+function refreshPanels() {
+    const game = boardController.getGame();
+    if (game) renderGamePanels(game, robot.getInfo());
+}
+
+/* ---------- Écrans ---------- */
 
 /** Associe une action au clic sur l'élément d'identifiant donné. */
 function onClick(id, action) {
@@ -38,16 +81,18 @@ function openConfig() {
 }
 
 /**
- * Démarre une partie avec les paramètres enregistrés : nouvelle partie Chess.js,
- * échiquier orienté selon la couleur du joueur, pièces affichées depuis Chess.js.
- * Le robot (phase 6) sera branché ici.
+ * Démarre une partie avec les paramètres enregistrés : nouvelle partie Chess.js, échiquier orienté,
+ * robot réglé sur le niveau choisi. Si le joueur a les Noirs, le robot joue aussitôt le premier coup.
  * @param {string} [fen] position de départ (uniquement pour les tests), sinon position initiale
  */
 function startGame(fen) {
     const settings = getSettings();
+    const game = new ChessGame({ playerColor: settings.playerColor, fen });
+    ensureEngine();
     renderGameHeader(settings);
     renderBoard(boardElement, settings.playerColor);
-    boardController.start(new ChessGame({ playerColor: settings.playerColor, fen }));
+    robot.start(game, settings.difficulty);
+    boardController.start(game); // → onUpdate → robot.update()
     showScreen('game');
 }
 
@@ -71,6 +116,7 @@ function bindEvents() {
     onClick('btn-abandon', () => abandonDialog.showModal());
     onClick('btn-abandon-cancel', () => abandonDialog.close());
     onClick('btn-abandon-confirm', () => {
+        robot.stop(); // aucun coup du robot après l'abandon, même si sa réflexion se termine
         abandonDialog.close();
         renderResult(createAbandonResult(getSettings()));
         showScreen('end');
@@ -82,22 +128,10 @@ function bindEvents() {
 }
 
 /**
- * Vérifications des bibliothèques (phase 1), désormais affichées uniquement dans
- * la console afin que le menu corresponde exactement à la maquette.
- */
-async function runDiagnostics() {
-    try {
-        console.info(`[ChessBot] ${checkRules()}`);
-        console.info(`[ChessBot] ${await checkEngine()}`);
-    } catch (error) {
-        console.error(`[ChessBot] Échec de la vérification au démarrage : ${error.message}`);
-    }
-}
-
-/**
  * Accès réservé aux tests automatisés, activé uniquement avec l'adresse « ?test ».
- * Sans robot (phase 6), il permet de jouer les coups de l'adversaire et de partir
- * d'une position précise (roque, prise en passant, promotion…). Inactif en utilisation normale.
+ * Permet de partir d'une position précise, de désactiver le robot pour jouer l'adversaire
+ * à la main (tests des règles), de lire l'état du robot et de provoquer une vraie panne
+ * du moteur (arrêt du Worker). Inactif en utilisation normale.
  */
 function exposeTestHooks() {
     if (!new URLSearchParams(window.location.search).has('test')) {
@@ -107,6 +141,14 @@ function exposeTestHooks() {
         startFromFen: (fen) => startGame(fen),
         playOpponentMove: (move) => boardController.playOpponentMove(move),
         fen: () => boardController.getGame()?.chess.fen(),
+        setRobotEnabled: (value) => {
+            robot.setEnabled(value);
+            refreshPanels();
+            if (value) robot.update();
+        },
+        robotInfo: () => robot.getInfo(),
+        engineOptions: () => engine && Object.fromEntries(engine.options),
+        breakEngine: () => engine?.terminate(),
     };
 }
 
@@ -115,7 +157,7 @@ function init() {
     bindEvents();
     exposeTestHooks();
     showScreen('menu');
-    runDiagnostics();
+    ensureEngine(); // chargement du moteur en arrière-plan dès l'ouverture
 }
 
 init();

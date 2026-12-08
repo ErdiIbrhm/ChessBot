@@ -11,7 +11,7 @@ import { ChessGame } from '../js/game/game.js';
 import { formatMove } from '../js/game/notation.js';
 import { getHistoryRows } from '../js/game/history.js';
 import { getCaptures, getMaterialBalance, materialValue, PIECE_VALUES } from '../js/game/material.js';
-import { getStatusInfo, ROBOT_NOT_AVAILABLE } from '../js/game/status.js';
+import { getStatusInfo, STATUS_DETAILS } from '../js/game/status.js';
 
 /** Joue une suite de coups (format « e2e4 », « e7e8q »), quel que soit le camp. */
 function playAll(game, moves) {
@@ -193,33 +193,50 @@ describe('Avantage matériel (valeurs conventionnelles, pas une évaluation)', (
 
 describe('Statut', () => {
     test('début, joueur Blancs : « À votre tour »', () => {
-        assert.deepEqual(getStatusInfo(newGame()), { state: 'player', check: false, text: 'À votre tour', detail: '' });
+        assert.deepEqual(getStatusInfo(newGame()),
+            { state: 'player', thinking: false, check: false, text: 'À votre tour', detail: '' });
     });
 
-    test('tour du robot : affiché honnêtement, avec la précision que le robot n\'est pas encore disponible', () => {
-        const info = getStatusInfo(playAll(newGame(), ['e2e4']));
-        assert.equal(info.state, 'robot');
-        assert.equal(info.text, 'Tour du robot');
-        assert.equal(info.detail, ROBOT_NOT_AVAILABLE);
-        assert.equal(getStatusInfo(newGame(undefined, 'b')).state, 'robot', 'joueur Noirs : les Blancs commencent');
+    test('tour du robot pendant sa réflexion : « Le robot réfléchit… »', () => {
+        const info = getStatusInfo(playAll(newGame(), ['e2e4']), { thinking: true });
+        assert.deepEqual(info, { state: 'robot', thinking: true, check: false, text: 'Le robot réfléchit…', detail: '' });
+        assert.equal(getStatusInfo(newGame(undefined, 'b'), { thinking: true }).text, 'Le robot réfléchit…',
+            'joueur Noirs : le robot réfléchit à son premier coup');
+    });
+
+    test('tour du robot sans réflexion en cours : « Tour du robot » (robot désactivé en mode test : précisé)', () => {
+        const game = playAll(newGame(), ['e2e4']);
+        assert.equal(getStatusInfo(game).text, 'Tour du robot');
+        assert.equal(getStatusInfo(game, { enabled: false }).detail, STATUS_DETAILS.robotDisabled);
+    });
+
+    test('après une panne du moteur : la précision « coup de secours » est affichée', () => {
+        const game = playAll(newGame(), ['e2e4', 'e7e5']);
+        const info = getStatusInfo(game, { engineError: 'moteur indisponible' });
+        assert.equal(info.text, 'À votre tour');
+        assert.equal(info.detail, STATUS_DETAILS.engineFallback);
     });
 
     test('échec au joueur : « Échec ! À votre tour » (parades possibles)', () => {
         const game = newGame('4k3/8/8/8/8/5B2/3P1P2/r3K3 w - - 0 1');
-        assert.deepEqual(getStatusInfo(game), { state: 'player', check: true, text: 'Échec ! À votre tour', detail: '' });
+        assert.deepEqual(getStatusInfo(game),
+            { state: 'player', thinking: false, check: true, text: 'Échec ! À votre tour', detail: '' });
         assert.ok(game.chess.moves().length > 0, 'le joueur a des parades');
     });
 
-    test('échec au robot : « Échec ! Tour du robot »', () => {
+    test('échec au robot : « Échec ! Le robot réfléchit… »', () => {
         const game = playAll(newGame('4k3/8/8/8/8/8/8/R3K3 w - - 0 1'), ['a1a8']);
-        const info = getStatusInfo(game);
-        assert.equal(info.text, 'Échec ! Tour du robot');
+        const info = getStatusInfo(game, { thinking: true });
+        assert.equal(info.text, 'Échec ! Le robot réfléchit…');
         assert.equal(info.check, true);
+        assert.equal(getStatusInfo(game).text, 'Échec ! Tour du robot');
     });
 
     test('échec et mat : partie terminée, vainqueur indiqué', () => {
         const info = getStatusInfo(newGame('4k3/8/8/8/8/8/3PPP2/r3K3 w - - 0 1'));
-        assert.deepEqual(info, { state: 'over', check: true, text: 'Échec et mat — les Noirs gagnent', detail: '' });
+        assert.deepEqual(info, { state: 'over', thinking: false, check: true, text: 'Échec et mat — les Noirs gagnent', detail: '' });
+        assert.equal(getStatusInfo(newGame('4k3/8/8/8/8/8/3PPP2/r3K3 w - - 0 1'), { thinking: true }).thinking, false,
+            'jamais « réfléchit » en fin de partie');
         const scholar = playAll(newGame(), ['e2e4', 'e7e5', 'f1c4', 'b8c6', 'd1h5', 'g8f6', 'h5f7']);
         assert.equal(getStatusInfo(scholar).text, 'Échec et mat — les Blancs gagnent');
     });
